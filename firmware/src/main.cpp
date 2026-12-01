@@ -218,11 +218,11 @@ void loop() {
       Serial.println("ERROR MPU6050 read failed");
       imuReady = false;
     }
-    if (frameCount > 1 && millis() - lastFrame >= 500) {
-      lastFrame = millis();
-      animationFrame = (animationFrame + 1) % frameCount;
-      redraw = true;
-    }
+  }
+  if (frameCount > 1 && millis() - lastFrame >= 500) {
+    lastFrame = millis();
+    animationFrame = (animationFrame + 1) % frameCount;
+    redraw = true;
   }
   const time_t now = time(nullptr);
   const time_t tick = now >= 1609459200 ? ((showSeconds || timerEnabled) ? now : now / 60) : -1;
