@@ -23,17 +23,50 @@ test("packs the settings and 240×240 RGB565 image for the device", () => {
   assert.equal(config.tilt.threshold, 5000);
   assert.equal(config.wifi.ssid, "network");
   assert.equal(config.background, undefined);
+  assert.equal(config.layers, undefined);
 });
 
 test("rejects invalid imports and keeps Wi-Fi out of exported settings", () => {
   assert.deepEqual(validateSettings({ ...settings, wifi: { password: "private" } }), {
-    ...settings, clock: { ...settings.clock, showSeconds: false, showAmPm: false }
+    ...settings, clock: { ...settings.clock, showSeconds: false, showAmPm: false }, layers: [], animation: [],
+    timer: { enabled: false, target: 0, x: 16, y: 80 }
   });
   assert.throws(() => validateSettings({ ...settings, version: 2 }), /Invalid settings/);
   assert.throws(() => validateSettings({ ...settings, clock: { ...settings.clock, x: 121 } }), /Invalid settings/);
   assert.throws(() => validateSettings({ ...settings, background: "https://example.com/image.png" }), /Invalid settings/);
   assert.throws(() => makeDeviceSpiffs(settings, null, { ssid: "", password: "" }), /decoded/);
   assert.throws(() => makeDeviceSpiffs({ ...settings, background: null }, null, { ssid: "test", password: "short" }), /Wi-Fi/);
+});
+
+test("stores a flattened image and countdown without embedding editor images", () => {
+  const layer = { image: settings.background, x: 10, y: 20, width: 40, height: 50 };
+  const timer = { enabled: true, target: 1800000000, x: 42, y: 100 };
+  const input = { ...settings, background: null, layers: [layer], timer };
+  const image = makeDeviceSpiffs(input, new Uint8ClampedArray(240 * 240 * 4), { ssid: "", password: "" });
+  const parsed = SPIFFS.parse(image, { pageSize: 256, objNameLen: 32, metaLen: 4 });
+  assert.ok(parsed.files.some(file => file.path === "/background.rgb"));
+  const config = JSON.parse(new TextDecoder().decode(parsed.files.find(file => file.path === "/settings.json").content));
+  assert.deepEqual(config.timer, timer);
+  assert.equal(config.layers, undefined);
+  assert.throws(() => validateSettings({ ...input, layers: [{ ...layer, x: 201 }] }), /Invalid settings/);
+  assert.throws(() => validateSettings({ ...input, timer: { ...timer, target: 0 } }), /Invalid settings/);
+});
+
+test("stores four video frames and rejects incomplete animation data", () => {
+  const input = { ...settings, animation: [settings.background, settings.background, settings.background] };
+  const frames = Array.from({ length: 4 }, (_, i) => {
+    const data = new Uint8ClampedArray(240 * 240 * 4);
+    data[0] = i * 32;
+    return data;
+  });
+  const image = makeDeviceSpiffs(input, frames, { ssid: "", password: "" });
+  const parsed = SPIFFS.parse(image, { pageSize: 256, objNameLen: 32, metaLen: 4 });
+  assert.equal(parsed.warnings.length, 0);
+  const config = JSON.parse(new TextDecoder().decode(parsed.files.find(file => file.path === "/settings.json").content));
+  assert.equal(config.frameCount, 4);
+  assert.equal(config.animation, undefined);
+  assert.equal(parsed.files.find(file => file.path === "/frame3.rgb").content[0], 0x60);
+  assert.throws(() => makeDeviceSpiffs(input, frames.slice(0, 3), { ssid: "", password: "" }), /decoded/);
 });
 
 test("supports seconds and AM/PM while keeping the clock within the display", () => {

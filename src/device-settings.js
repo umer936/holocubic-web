@@ -11,6 +11,11 @@ export function validateSettings(value) {
   const validInt = (n, min, max) => Number.isInteger(n) && n >= min && n <= max;
   const showSeconds = value?.clock?.showSeconds === undefined ? false : value.clock.showSeconds;
   const showAmPm = value?.clock?.showAmPm === undefined ? false : value.clock.showAmPm;
+  const layers = value?.layers === undefined ? [] : value.layers;
+  const animation = value?.animation === undefined ? [] : value.animation;
+  const timer = value?.timer === undefined ? { enabled: false, target: 0, x: 16, y: 80 } : value.timer;
+  const validPng = (data) => typeof data === "string" && data.length <= 1_000_000 &&
+    /^data:image\/png;base64,[a-zA-Z0-9+/]+={0,2}$/.test(data);
   if (!value || value.version !== 1 || !value.clock || !value.tilt ||
       typeof value.clock.enabled !== "boolean" || typeof value.clock.format24 !== "boolean" ||
       typeof showSeconds !== "boolean" || typeof showAmPm !== "boolean" ||
@@ -18,8 +23,16 @@ export function validateSettings(value) {
       !validInt(value.clock.y, 0, 208) ||
       typeof value.tilt.enabled !== "boolean" || typeof value.tilt.invert !== "boolean" ||
       !validInt(value.tilt.threshold, 2000, 12000) || !validInt(value.utcOffsetMinutes, -720, 840) ||
-      !(value.background === null || (typeof value.background === "string" && value.background.length <= 1_000_000 &&
-        /^data:image\/png;base64,[a-zA-Z0-9+/]+={0,2}$/.test(value.background)))) {
+      !(value.background === null || validPng(value.background)) ||
+      !Array.isArray(animation) || animation.length > 3 ||
+      (animation.length > 0 && value.background === null) || !animation.every(validPng) ||
+      !Array.isArray(layers) || layers.length > 4 ||
+      !layers.every(layer => layer && validPng(layer.image) &&
+        validInt(layer.width, 1, 240) && validInt(layer.height, 1, 240) &&
+        validInt(layer.x, 0, 240 - layer.width) && validInt(layer.y, 0, 240 - layer.height)) ||
+      !timer || typeof timer.enabled !== "boolean" ||
+      !validInt(timer.target, timer.enabled ? 1 : 0, 2147483647) ||
+      !validInt(timer.x, 0, 42) || !validInt(timer.y, 0, 216)) {
     throw new Error("Invalid settings file. Choose a HoloCubic Web version 1 settings export.");
   }
   return {
@@ -27,7 +40,10 @@ export function validateSettings(value) {
     clock: { enabled: value.clock.enabled, format24: value.clock.format24, showSeconds, showAmPm, x: value.clock.x, y: value.clock.y },
     tilt: { enabled: value.tilt.enabled, invert: value.tilt.invert, threshold: value.tilt.threshold },
     utcOffsetMinutes: value.utcOffsetMinutes,
-    background: value.background
+    background: value.background,
+    animation: [...animation],
+    layers: layers.map(({ image, x, y, width, height }) => ({ image, x, y, width, height })),
+    timer: { enabled: timer.enabled, target: timer.target, x: timer.x, y: timer.y }
   };
 }
 
@@ -41,18 +57,24 @@ export function makeDeviceSpiffs(value, rgba, wifi) {
     throw new Error("Wi-Fi needs an SSID of at most 32 bytes and a password of 8–63 bytes (or an empty password for an open network).");
   }
   const files = [];
-  if (settings.background !== null) {
-    if (!(rgba instanceof Uint8ClampedArray) || rgba.length !== 240 * 240 * 4) throw new Error("The background image could not be decoded.");
-    const rgb = new Uint8Array(240 * 240 * 2);
-    for (let i = 0, j = 0; i < rgba.length; i += 4, j += 2) {
-      const color = ((rgba[i] >> 3) << 11) | ((rgba[i + 1] >> 2) << 5) | (rgba[i + 2] >> 3);
-      rgb[j] = color >> 8;
-      rgb[j + 1] = color & 0xff;
+  if (settings.background !== null || settings.layers.length) {
+    const frames = Array.isArray(rgba) ? rgba : [rgba];
+    if (frames.length !== settings.animation.length + 1 ||
+        frames.some(frame => !(frame instanceof Uint8ClampedArray) || frame.length !== 240 * 240 * 4)) {
+      throw new Error("The background image or video could not be decoded.");
     }
-    files.push(createFile("background.rgb", rgb));
+    for (const [index, frame] of frames.entries()) {
+      const rgb = new Uint8Array(240 * 240 * 2);
+      for (let i = 0, j = 0; i < frame.length; i += 4, j += 2) {
+        const color = ((frame[i] >> 3) << 11) | ((frame[i + 1] >> 2) << 5) | (frame[i + 2] >> 3);
+        rgb[j] = color >> 8;
+        rgb[j + 1] = color & 0xff;
+      }
+      files.push(createFile(index === 0 ? "background.rgb" : `frame${index}.rgb`, rgb));
+    }
   }
-  const { background, ...device } = settings;
-  files.push(createFile("settings.json", new TextEncoder().encode(JSON.stringify({ ...device, wifi }))));
+  const { background, layers, animation, ...device } = settings;
+  files.push(createFile("settings.json", new TextEncoder().encode(JSON.stringify({ ...device, frameCount: animation.length + 1, wifi }))));
   return SPIFFS.generate({
     imageSize: CLOCK_SPIFFS_SIZE, pageSize: 256, objNameLen: 32, metaLen: 4,
     useMagic: true, useMagicLength: true, source: createDir("root", files)

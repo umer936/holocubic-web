@@ -14,6 +14,11 @@ int clockX = 16, clockY = 16, threshold = 4000, utcOffset = 0;
 bool clockEnabled = true, tiltEnabled = true, invertTilt = false, use24Hour = true;
 bool showSeconds = false, showAmPm = false;
 bool showClock = true, imuReady = false, redraw = true;
+bool timerEnabled = false;
+int timerX = 16, timerY = 80;
+time_t timerTarget = 0;
+int frameCount = 1, animationFrame = 0;
+unsigned long lastFrame = 0;
 bool settingsReady = false;
 time_t previousTick = -1;
 unsigned long lastImuPoll = 0;
@@ -35,8 +40,11 @@ bool readTilt(int16_t &value) {
 }
 
 void drawBackground() {
-  File image = SPIFFS.open("/background.rgb", "r");
+  char path[24] = "/background.rgb";
+  if (animationFrame > 0) snprintf(path, sizeof(path), "/frame%d.rgb", animationFrame);
+  File image = SPIFFS.open(path, "r");
   if (!image) {
+    if (animationFrame > 0) Serial.println("ERROR animation frame unavailable");
     display.fillScreen(ST77XX_BLACK);
     return;
   }
@@ -58,6 +66,11 @@ void drawBackground() {
   }
   static bool reported = false;
   if (!reported) { Serial.println("BACKGROUND OK"); reported = true; }
+  static bool animationReported = false;
+  if (animationFrame > 0 && !animationReported) {
+    Serial.println("ANIMATION OK");
+    animationReported = true;
+  }
 }
 
 void drawScreen() {
@@ -80,6 +93,26 @@ void drawScreen() {
     display.setTextColor(ST77XX_WHITE);
     display.setCursor(clockX, clockY);
     display.print(text);
+  }
+  if (timerEnabled && showClock) {
+    char text[20] = "--:--:--";
+    const time_t now = time(nullptr);
+    if (now >= 1609459200) {
+      const long remaining = timerTarget > now ? timerTarget - now : 0;
+      if (remaining >= 100L * 3600) {
+        const long days = remaining / 86400;
+        if (days > 999) snprintf(text, sizeof(text), "999d+");
+        else snprintf(text, sizeof(text), "%ldd %02ld:%02ld", days, remaining / 3600 % 24, remaining / 60 % 60);
+      } else {
+        snprintf(text, sizeof(text), "%02ld:%02ld:%02ld", remaining / 3600, remaining / 60 % 60, remaining % 60);
+      }
+    }
+    display.setTextSize(3);
+    display.setTextColor(ST77XX_WHITE);
+    display.setCursor(timerX, timerY);
+    display.print(text);
+    static bool timerReported = false;
+    if (!timerReported) { Serial.println("COUNTDOWN DRAWN"); timerReported = true; }
   }
   static int lastDrawMode = -1;
   const int drawMode = clockEnabled && showClock;
@@ -145,11 +178,16 @@ void setup() {
   use24Hour = settings["clock"]["format24"] | true;
   showSeconds = settings["clock"]["showSeconds"] | false;
   showAmPm = settings["clock"]["showAmPm"] | false;
+  timerEnabled = settings["timer"]["enabled"] | false;
+  timerTarget = settings["timer"]["target"] | 0L;
+  timerX = constrain(settings["timer"]["x"] | 16, 0, 42);
+  timerY = constrain(settings["timer"]["y"] | 80, 0, 216);
+  frameCount = constrain(settings["frameCount"] | 1, 1, 4);
   tiltEnabled = settings["tilt"]["enabled"] | true;
   invertTilt = settings["tilt"]["invert"] | false;
   threshold = constrain(settings["tilt"]["threshold"] | 4000, 2000, 12000);
   utcOffset = constrain(settings["utcOffsetMinutes"] | 0, -720, 840);
-  showClock = clockEnabled;
+  showClock = true;
   Wire.begin(32, 33);
   Wire.setClock(400000);
   imuReady = writeImu(0x6b, 0) && writeImu(0x1c, 0);
@@ -180,12 +218,17 @@ void loop() {
       Serial.println("ERROR MPU6050 read failed");
       imuReady = false;
     }
+    if (frameCount > 1 && millis() - lastFrame >= 500) {
+      lastFrame = millis();
+      animationFrame = (animationFrame + 1) % frameCount;
+      redraw = true;
+    }
   }
   const time_t now = time(nullptr);
-  const time_t tick = now >= 1609459200 ? (showSeconds ? now : now / 60) : -1;
+  const time_t tick = now >= 1609459200 ? ((showSeconds || timerEnabled) ? now : now / 60) : -1;
   if (tick != previousTick) {
     previousTick = tick;
-    if (clockEnabled && showClock) redraw = true;
+    if ((clockEnabled || timerEnabled) && showClock) redraw = true;
   }
   if (redraw) drawScreen();
   delay(10);

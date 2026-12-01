@@ -26,10 +26,12 @@
           <div class="studio-layout">
             <div>
               <div id="device-preview" class="studio-preview" aria-label="Device display preview"><button type="button" id="device-clock-preview" class="preview-widget device-preview-clock" aria-label="Clock position: drag or use arrow keys">12:34</button></div>
+              <button id="open-editor" type="button">Open large editor</button>
               <p class="hint">Drag the clock or use arrow keys. This is an approximate preview.</p>
-              <label for="device-background">Background image (optional; blank is black)</label>
-              <input id="device-background" type="file" accept="image/*">
-              <button id="device-clear-background" type="button">Remove image</button>
+              <label for="device-background">Background image or short video (optional)</label>
+              <input id="device-background" type="file" accept="image/*,video/*">
+              <button id="device-clear-background" type="button">Remove background</button>
+              <p class="hint">Videos loop up to their first 2 seconds at 2 frames per second. Animated images use their first frame.</p>
             </div>
             <div>
               <label class="check"><input id="device-clock-enabled" type="checkbox" checked> Show clock</label>
@@ -82,6 +84,29 @@
           <progress id="device-progress" max="100" value="0" aria-label="Installation progress"></progress>
           <p id="device-status" class="hint" role="status" aria-live="polite"></p>
         </section>
+        <dialog id="canvas-editor" aria-labelledby="editor-title">
+          <div class="editor-header"><div><h2 id="editor-title">Display editor</h2><p>Drag items or use arrow keys. Changes apply when you install.</p></div><button type="button" id="close-editor">Done</button></div>
+          <div class="editor-layout">
+            <div id="editor-stage"></div>
+            <div>
+              <label for="editor-add-image">Add images</label>
+              <input id="editor-add-image" type="file" accept="image/*" multiple>
+              <p class="hint">Add up to four still images, then drag or select one to resize or remove it. Add a short animated background using the video input outside the editor.</p>
+              <div id="layer-controls" hidden>
+                <div class="studio-position">
+                  <label for="layer-width">Width <input id="layer-width" type="number" min="1" max="240"></label>
+                  <label for="layer-height">Height <input id="layer-height" type="number" min="1" max="240"></label>
+                </div>
+                <button id="layer-remove" type="button">Remove selected image</button>
+              </div>
+              <label class="check"><input id="timer-enabled" type="checkbox"> Show countdown</label>
+              <label for="timer-target">Count down to</label>
+              <input id="timer-target" type="datetime-local">
+              <p class="hint">Drag the countdown on the display. It needs a synchronized clock.</p>
+              <p id="editor-status" class="hint" role="status" aria-live="polite"></p>
+            </div>
+          </div>
+        </dialog>
         <details class="optional-heading advanced-tools">
         <summary>Advanced tools (optional)</summary>
         <p>These are separate workflows. You do not need them to install your display above.</p>

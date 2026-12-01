@@ -292,7 +292,7 @@ $("#device-install").addEventListener("click", async () => {
     selected = await requestDevice();
     output.textContent = "Building settings locally and checking the firmware...";
     installProgress.value = 0;
-    const image = makeDeviceImage();
+    const image = await makeDeviceImage();
     const base = `${import.meta.env.BASE_URL}firmware/`;
     const { bytes, usedPublishedFallback } = await fetchPrebuiltFirmware(base, {
       revision: import.meta.env.VITE_FIRMWARE_REVISION,

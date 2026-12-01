@@ -8,7 +8,161 @@ const status = $("#device-status");
 const canvas = document.createElement("canvas");
 canvas.width = canvas.height = 240;
 let background = null;
+let animation = [];
+let animationTimer;
+let backgroundLoading = 0;
 let selection = 0;
+let layers = [];
+let selectedLayer = null;
+let layerLoading = 0;
+const timerPreview = document.createElement("button");
+timerPreview.type = "button";
+timerPreview.className = "preview-widget device-preview-timer";
+timerPreview.textContent = "01:23:45";
+timerPreview.setAttribute("aria-label", "Countdown: drag or use arrow keys");
+timerPreview.hidden = true;
+preview.append(timerPreview);
+let timerX = 16, timerY = 80;
+
+function localDateTime(timestamp) {
+  const date = new Date(timestamp);
+  const pad = (n) => String(n).padStart(2, "0");
+  return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}T${pad(date.getHours())}:${pad(date.getMinutes())}`;
+}
+$("#timer-target").value = localDateTime(Date.now() + 3600000);
+
+function moveElement(element, getPosition, setPosition) {
+  element.addEventListener("keydown", (event) => {
+    const offsets = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] };
+    if (!offsets[event.key]) return;
+    event.preventDefault();
+    const [x, y] = getPosition(), [dx, dy] = offsets[event.key];
+    setPosition(x + dx, y + dy);
+  });
+  element.addEventListener("pointerdown", (event) => {
+    event.preventDefault();
+    element.focus();
+    const [x, y] = getPosition(), startX = event.clientX, startY = event.clientY;
+    element.setPointerCapture(event.pointerId);
+    function move(next) {
+      const bounds = preview.getBoundingClientRect();
+      setPosition(x + (next.clientX - startX) * 240 / bounds.width, y + (next.clientY - startY) * 240 / bounds.height);
+    }
+    function end() {
+      element.removeEventListener("pointermove", move);
+      element.removeEventListener("pointerup", end);
+      element.removeEventListener("pointercancel", end);
+    }
+    element.addEventListener("pointermove", move);
+    element.addEventListener("pointerup", end);
+    element.addEventListener("pointercancel", end);
+  });
+}
+
+function positionTimer(x, y) {
+  timerX = Math.max(0, Math.min(42, Math.round(x)));
+  timerY = Math.max(0, Math.min(216, Math.round(y)));
+  timerPreview.style.left = `${timerX / 240 * 100}%`;
+  timerPreview.style.top = `${timerY / 240 * 100}%`;
+}
+positionTimer(timerX, timerY);
+moveElement(timerPreview, () => [timerX, timerY], positionTimer);
+$("#timer-enabled").addEventListener("change", () => { timerPreview.hidden = !$("#timer-enabled").checked; });
+
+const editor = $("#canvas-editor");
+const previewParent = preview.parentElement;
+$("#open-editor").addEventListener("click", () => {
+  $("#editor-stage").append(preview);
+  editor.showModal();
+});
+$("#close-editor").addEventListener("click", () => editor.close());
+editor.addEventListener("close", () => {
+  previewParent.insertBefore(preview, $("#open-editor"));
+  selectLayer(null);
+});
+
+function selectLayer(layer) {
+  selectedLayer = layer;
+  for (const item of layers) item.element.classList.toggle("selected", item === layer);
+  $("#layer-controls").hidden = !layer;
+  if (layer) {
+    $("#layer-width").value = layer.width;
+    $("#layer-height").value = layer.height;
+  }
+}
+
+function positionLayer(layer, x, y) {
+  layer.x = Math.max(0, Math.min(240 - layer.width, Math.round(x)));
+  layer.y = Math.max(0, Math.min(240 - layer.height, Math.round(y)));
+  layer.element.style.left = `${layer.x / 240 * 100}%`;
+  layer.element.style.top = `${layer.y / 240 * 100}%`;
+  layer.element.style.width = `${layer.width / 240 * 100}%`;
+  layer.element.style.height = `${layer.height / 240 * 100}%`;
+}
+
+async function decodeLayer(data) {
+  const image = new Image();
+  image.src = data.image;
+  await image.decode();
+  return { ...data, bitmap: image };
+}
+
+function attachLayer(layer) {
+  const element = document.createElement("button");
+  element.type = "button";
+  element.className = "preview-widget image-layer";
+  element.setAttribute("aria-label", "Image: drag or use arrow keys");
+  element.style.backgroundImage = `url(${layer.image})`;
+  element.addEventListener("focus", () => selectLayer(layer));
+  layer.element = element;
+  layers.push(layer);
+  preview.append(element);
+  positionLayer(layer, layer.x, layer.y);
+  moveElement(element, () => [layer.x, layer.y], (x, y) => positionLayer(layer, x, y));
+}
+
+$("#editor-add-image").addEventListener("change", async (event) => {
+  const files = [...event.target.files];
+  if (layers.length + files.length > 4) {
+    $("#editor-status").textContent = "You can add up to four images.";
+    event.target.value = "";
+    return;
+  }
+  layerLoading++;
+  event.target.disabled = true;
+  try {
+    for (const file of files) {
+      const source = await createImageBitmap(file);
+      const scale = Math.min(120 / source.width, 120 / source.height);
+      const width = Math.max(1, Math.round(source.width * scale)), height = Math.max(1, Math.round(source.height * scale));
+      const imageCanvas = document.createElement("canvas");
+      imageCanvas.width = width; imageCanvas.height = height;
+      imageCanvas.getContext("2d").drawImage(source, 0, 0, width, height);
+      source.close();
+      const layer = await decodeLayer({ image: imageCanvas.toDataURL("image/png"), x: 0, y: 0, width, height });
+      attachLayer(layer);
+      selectLayer(layer);
+    }
+    $("#editor-status").textContent = "Images added. Drag or select an image to edit it.";
+  } catch (error) {
+    $("#editor-status").textContent = `Could not add image: ${error.message}`;
+  } finally { layerLoading--; event.target.disabled = false; event.target.value = ""; }
+});
+for (const dimension of ["width", "height"]) {
+  $(`#layer-${dimension}`).addEventListener("change", (event) => {
+    if (!selectedLayer) return;
+    const n = Number(event.target.value);
+    if (!Number.isInteger(n) || n < 1 || n > 240) { event.target.value = selectedLayer[dimension]; return; }
+    selectedLayer[dimension] = n;
+    positionLayer(selectedLayer, selectedLayer.x, selectedLayer.y);
+  });
+}
+$("#layer-remove").addEventListener("click", () => {
+  if (!selectedLayer) return;
+  selectedLayer.element.remove();
+  layers = layers.filter(layer => layer !== selectedLayer);
+  selectLayer(null);
+});
 
 $("#device-offset").value = -new Date().getTimezoneOffset();
 
@@ -79,28 +233,106 @@ async function loadBackground(blob, current) {
   drawCover(context, image, image.width, image.height);
   image.close();
   background = canvas.toDataURL("image/png");
-  preview.style.backgroundImage = `url(${background})`;
+  animation = [];
+  updateBackgroundPreview();
   return true;
+}
+
+function updateBackgroundPreview() {
+  clearInterval(animationTimer);
+  const frames = background ? [background, ...animation] : [];
+  let index = 0;
+  preview.style.backgroundImage = frames.length ? `url(${frames[0]})` : "";
+  if (frames.length > 1) {
+    animationTimer = setInterval(() => {
+      index = (index + 1) % frames.length;
+      preview.style.backgroundImage = `url(${frames[index]})`;
+    }, 500);
+  }
+}
+
+function mediaEvent(element, name) {
+  return new Promise((resolve, reject) => {
+    const timer = setTimeout(() => finish(new Error("Timed out loading the video.")), 15000);
+    function finish(error) {
+      clearTimeout(timer);
+      element.removeEventListener(name, success);
+      element.removeEventListener("error", failure);
+      error ? reject(error) : resolve();
+    }
+    function success() { finish(); }
+    function failure() { finish(new Error("The browser could not decode this video.")); }
+    element.addEventListener(name, success, { once: true });
+    element.addEventListener("error", failure, { once: true });
+  });
+}
+
+async function loadVideoBackground(file, current) {
+  const url = URL.createObjectURL(file);
+  const video = document.createElement("video");
+  video.muted = true;
+  video.preload = "auto";
+  try {
+    const ready = mediaEvent(video, "loadeddata");
+    video.src = url;
+    await ready;
+    if (!video.videoWidth || !video.videoHeight || !Number.isFinite(video.duration) || video.duration <= 0) {
+      throw new Error("Video dimensions or duration are unavailable.");
+    }
+    const capture = document.createElement("canvas");
+    capture.width = capture.height = 240;
+    const context = capture.getContext("2d");
+    if (!context) throw new Error("Canvas is unavailable.");
+    const frames = [];
+    const count = Math.min(4, Math.max(1, Math.ceil(video.duration * 2)));
+    for (let i = 0; i < count; i++) {
+      if (current !== selection) return false;
+      if (i) {
+        const seeked = mediaEvent(video, "seeked");
+        video.currentTime = Math.min(i / 2, Math.max(0, video.duration - 0.001));
+        await seeked;
+      }
+      drawCover(context, video, video.videoWidth, video.videoHeight);
+      frames.push(capture.toDataURL("image/png"));
+    }
+    const response = await fetch(frames[0]);
+    if (!response.ok || !await loadBackground(await response.blob(), current)) return false;
+    animation = frames.slice(1);
+    updateBackgroundPreview();
+    return true;
+  } finally {
+    video.removeAttribute("src");
+    video.load();
+    URL.revokeObjectURL(url);
+  }
 }
 
 $("#device-background").addEventListener("change", async (event) => {
   const current = ++selection;
   const file = event.target.files[0];
   if (!file) return;
+  backgroundLoading++;
   try {
-    if (await loadBackground(file, current)) status.textContent = "Background ready.";
+    const loaded = file.type.startsWith("video/")
+      ? await loadVideoBackground(file, current)
+      : await loadBackground(file, current);
+    if (loaded) status.textContent = animation.length ? "Video background ready." : "Background ready.";
   } catch (error) {
     if (current === selection) status.textContent = `Could not load background: ${error.message}`;
-  }
+  } finally { backgroundLoading--; }
 });
 $("#device-clear-background").addEventListener("click", () => {
   selection++;
   background = null;
-  preview.style.backgroundImage = "";
+  animation = [];
+  updateBackgroundPreview();
   $("#device-background").value = "";
 });
 
 function readSettings() {
+  if (layerLoading || backgroundLoading) throw new Error("Wait for media to finish loading.");
+  const timerEnabled = $("#timer-enabled").checked;
+  const target = timerEnabled ? Math.floor(new Date($("#timer-target").value).getTime() / 1000) : 0;
   return validateSettings({
     version: 1,
     clock: { enabled: $("#device-clock-enabled").checked, format24: $("#device-clock-format").checked,
@@ -108,13 +340,38 @@ function readSettings() {
       x: Number($("#device-x").value), y: Number($("#device-y").value) },
     tilt: { enabled: $("#device-tilt-enabled").checked, invert: $("#device-tilt-invert").checked,
       threshold: Number($("#device-threshold").value) },
-    utcOffsetMinutes: Number($("#device-offset").value), background
+    utcOffsetMinutes: Number($("#device-offset").value), background, animation,
+    layers: layers.map(({ image, x, y, width, height }) => ({ image, x, y, width, height })),
+    timer: { enabled: timerEnabled, target, x: timerX, y: timerY }
   });
 }
 
-export function makeDeviceImage() {
+export async function makeDeviceImage() {
   const settings = readSettings();
-  const pixels = background ? canvas.getContext("2d").getImageData(0, 0, 240, 240).data : null;
+  let pixels = null;
+  if (background || layers.length) {
+    const flattened = document.createElement("canvas");
+    flattened.width = flattened.height = 240;
+    const context = flattened.getContext("2d");
+    if (!context) throw new Error("Canvas is unavailable.");
+    const snapshot = layers.map(({ bitmap, x, y, width, height }) => ({ bitmap, x, y, width, height }));
+    const frames = [background, ...animation];
+    pixels = [];
+    for (const [index, frame] of frames.entries()) {
+      context.fillStyle = "#000";
+      context.fillRect(0, 0, 240, 240);
+      if (frame) {
+        if (index === 0) context.drawImage(canvas, 0, 0);
+        else {
+          const bitmap = await createImageBitmap(await (await fetch(frame)).blob());
+          context.drawImage(bitmap, 0, 0);
+          bitmap.close();
+        }
+      }
+      for (const layer of snapshot) context.drawImage(layer.bitmap, layer.x, layer.y, layer.width, layer.height);
+      pixels.push(context.getImageData(0, 0, 240, 240).data);
+    }
+  }
   return makeDeviceSpiffs(settings, pixels, { ssid: $("#device-ssid").value, password: $("#device-password").value });
 }
 
@@ -134,18 +391,29 @@ $("#device-import").addEventListener("change", async (event) => {
   const current = ++selection;
   const file = event.target.files[0];
   if (!file) return;
+  backgroundLoading++;
   try {
-    if (file.size > 1_100_000) throw new Error("Settings file is too large.");
+    if (layerLoading) throw new Error("Wait for images to finish loading.");
+    if (file.size > 5_100_000) throw new Error("Settings file is too large.");
     const data = validateSettings(JSON.parse(await file.text()));
+    const importedLayers = await Promise.all(data.layers.map(decodeLayer));
+    await Promise.all(data.animation.map(async frame => {
+      const image = new Image();
+      image.src = frame;
+      await image.decode();
+    }));
     if (data.background) {
       const response = await fetch(data.background);
       if (!response.ok || !await loadBackground(await response.blob(), current)) return;
     } else {
       if (current !== selection) return;
       background = null;
-      preview.style.backgroundImage = "";
+      animation = [];
+      updateBackgroundPreview();
     }
     if (current !== selection) return;
+    animation = data.animation;
+    updateBackgroundPreview();
     $("#device-background").value = "";
     $("#device-clock-enabled").checked = data.clock.enabled;
     clock.hidden = !data.clock.enabled;
@@ -156,10 +424,18 @@ $("#device-import").addEventListener("change", async (event) => {
     $("#device-tilt-invert").checked = data.tilt.invert;
     $("#device-threshold").value = data.tilt.threshold;
     $("#device-offset").value = data.utcOffsetMinutes;
+    for (const layer of layers) layer.element.remove();
+    layers = [];
+    selectLayer(null);
+    for (const layer of importedLayers) attachLayer(layer);
+    $("#timer-enabled").checked = data.timer.enabled;
+    timerPreview.hidden = !data.timer.enabled;
+    if (data.timer.target) $("#timer-target").value = localDateTime(data.timer.target * 1000);
+    positionTimer(data.timer.x, data.timer.y);
     position(data.clock.x, data.clock.y);
     updateClockPreview();
     status.textContent = "Settings imported. Wi-Fi credentials were not changed.";
   } catch (error) {
     if (current === selection) status.textContent = `Could not import settings: ${error.message}`;
-  } finally { event.target.value = ""; }
+  } finally { backgroundLoading--; event.target.value = ""; }
 });
