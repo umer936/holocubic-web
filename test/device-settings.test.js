@@ -28,8 +28,9 @@ test("packs the settings and 240×240 RGB565 image for the device", () => {
 
 test("rejects invalid imports and keeps Wi-Fi out of exported settings", () => {
   assert.deepEqual(validateSettings({ ...settings, wifi: { password: "private" } }), {
-    ...settings, clock: { ...settings.clock, showSeconds: false, showAmPm: false }, layers: [], animation: [], tiltBackground: null,
-    timer: { enabled: false, target: 0, x: 16, y: 80 }
+    ...settings, clock: { ...settings.clock, showSeconds: false, showAmPm: false }, layers: [], animation: [], tiltBackground: null, frameRate: 2,
+    timer: { enabled: false, target: 0, x: 16, y: 80 },
+    homeAssistant: { enabled: false, entity: "", attribute: "", x: 16, y: 180 }
   });
   assert.throws(() => validateSettings({ ...settings, version: 2 }), /Invalid settings/);
   assert.throws(() => validateSettings({ ...settings, clock: { ...settings.clock, x: 121 } }), /Invalid settings/);
@@ -38,9 +39,9 @@ test("rejects invalid imports and keeps Wi-Fi out of exported settings", () => {
   assert.throws(() => makeDeviceSpiffs({ ...settings, background: null }, null, { ssid: "test", password: "short" }), /Wi-Fi/);
 });
 
-test("packs an optional tilt scene alongside four animation frames", () => {
-  const input = { ...settings, tiltBackground: settings.background, animation: Array(3).fill(settings.background) };
-  const frames = Array.from({ length: 4 }, () => new Uint8ClampedArray(240 * 240 * 4));
+test("packs an optional tilt scene alongside six animation frames", () => {
+  const input = { ...settings, tiltBackground: settings.background, animation: Array(5).fill(settings.background), frameRate: 3 };
+  const frames = Array.from({ length: 6 }, () => new Uint8ClampedArray(240 * 240 * 4));
   const tilt = new Uint8ClampedArray(240 * 240 * 4);
   tilt.set([0, 0, 255, 255]);
   const image = makeDeviceSpiffs(input, frames, { ssid: "", password: "" }, tilt);
@@ -49,9 +50,12 @@ test("packs an optional tilt scene alongside four animation frames", () => {
   assert.deepEqual([...parsed.files.find(file => file.path === "/tilt.rgb").content.slice(0, 2)], [0, 0x1f]);
   const config = JSON.parse(new TextDecoder().decode(parsed.files.find(file => file.path === "/settings.json").content));
   assert.equal(config.tiltImage, true);
+  assert.equal(config.frameCount, 6);
+  assert.equal(config.frameRate, 3);
   assert.equal(config.tiltBackground, undefined);
   assert.throws(() => makeDeviceSpiffs(input, frames, { ssid: "", password: "" }), /decoded/);
   assert.throws(() => validateSettings({ ...input, tiltBackground: "https://example.com/image.png" }), /Invalid settings/);
+  assert.throws(() => validateSettings({ ...input, frameRate: 4 }), /Invalid settings/);
 });
 
 test("stores a flattened image and countdown without embedding editor images", () => {

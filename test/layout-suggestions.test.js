@@ -19,10 +19,12 @@ test("applies a layout suggestion without changing media or countdown target", (
   assert.deepEqual(result.timer, { ...settings.timer, ...suggestion.timer });
   assert.deepEqual(result.tilt, settings.tilt);
   assert.equal(result.background, null);
+  assert.equal(applyLayoutSuggestion(settings, { ...suggestion, effect: "stars" }).background, null);
 });
 
 test("rejects unexpected fields, wrong types and out-of-bounds positions", () => {
   assert.throws(() => applyLayoutSuggestion(settings, { ...suggestion, wifi: {} }), /fields/);
+  assert.throws(() => applyLayoutSuggestion(settings, { ...suggestion, effect: "external-url" }), /fields/);
   assert.throws(() => applyLayoutSuggestion(settings, { ...suggestion, timer: { ...suggestion.timer, target: 1 } }), /fields/);
   assert.throws(() => applyLayoutSuggestion(settings, { ...suggestion, clock: { ...suggestion.clock, showSeconds: "true" } }), /Invalid settings/);
   assert.throws(() => applyLayoutSuggestion(settings, { ...suggestion, clock: { ...suggestion.clock, x: 43 } }), /Invalid settings/);

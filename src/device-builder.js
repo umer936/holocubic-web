@@ -1,7 +1,7 @@
 import { drawCover } from "./media.js";
 import { clockLayout, makeDeviceSpiffs, validateSettings } from "./device-settings.js";
-import Konva from "konva";
 import { applyLayoutSuggestion, layoutPrompt } from "./layout-suggestions.js";
+import { generateAiLayout } from "./ai-layout.js";
 
 const $ = (selector) => document.querySelector(selector);
 const preview = $("#device-preview");
@@ -20,7 +20,6 @@ let selection = 0;
 let layers = [];
 let selectedLayer = null;
 let layerLoading = 0;
-let layerResizer = null;
 const timerPreview = document.createElement("button");
 timerPreview.type = "button";
 timerPreview.className = "preview-widget device-preview-timer";
@@ -29,6 +28,14 @@ timerPreview.setAttribute("aria-label", "Countdown: drag or use arrow keys");
 timerPreview.hidden = true;
 preview.append(timerPreview);
 let timerX = 16, timerY = 80;
+const haPreview = document.createElement("button");
+haPreview.type = "button";
+haPreview.className = "preview-widget device-preview-ha";
+haPreview.textContent = "HA: 22.5";
+haPreview.setAttribute("aria-label", "Home Assistant state: drag or use arrow keys");
+haPreview.hidden = true;
+preview.append(haPreview);
+let haX = 16, haY = 180;
 
 function localDateTime(timestamp) {
   const date = new Date(timestamp);
@@ -74,6 +81,22 @@ function positionTimer(x, y) {
 positionTimer(timerX, timerY);
 moveElement(timerPreview, () => [timerX, timerY], positionTimer);
 $("#timer-enabled").addEventListener("change", () => { timerPreview.hidden = !$("#timer-enabled").checked; });
+$("#timer-focus").addEventListener("click", () => {
+  $("#timer-target").value = localDateTime(Date.now() + 25 * 60 * 1000);
+  $("#timer-enabled").checked = true;
+  timerPreview.hidden = false;
+  setTiltPreview(false);
+  $("#editor-status").textContent = "Countdown set for 25 minutes from now. Install to send it to the device.";
+});
+function positionHa(x, y) {
+  haX = Math.max(0, Math.min(24, Math.round(x)));
+  haY = Math.max(0, Math.min(224, Math.round(y)));
+  haPreview.style.left = `${haX / 240 * 100}%`;
+  haPreview.style.top = `${haY / 240 * 100}%`;
+}
+positionHa(haX, haY);
+moveElement(haPreview, () => [haX, haY], positionHa);
+$("#ha-enabled").addEventListener("change", () => { haPreview.hidden = !$("#ha-enabled").checked; });
 
 const editor = $("#canvas-editor");
 const previewParent = preview.parentElement;
@@ -88,39 +111,6 @@ editor.addEventListener("close", () => {
   selectLayer(null);
 });
 
-function initializeResizer() {
-  const stage = new Konva.Stage({ container: "layer-resize-stage", width: 220, height: 220 });
-  const stageLayer = new Konva.Layer({ x: 10, y: 10, scaleX: 200 / 240, scaleY: 200 / 240 });
-  const image = new Konva.Image({ draggable: true });
-  const transformer = new Konva.Transformer({
-    rotateEnabled: false, flipEnabled: false, keepRatio: false,
-    enabledAnchors: ["top-left", "top-right", "bottom-left", "bottom-right"],
-    boundBoxFunc: (oldBox, newBox) => newBox.width < 2 || newBox.height < 2 ? oldBox : newBox
-  });
-  stage.add(stageLayer);
-  stageLayer.add(image, transformer);
-  transformer.nodes([image]);
-  function applyTransform() {
-    if (!selectedLayer) return;
-    selectedLayer.width = Math.max(1, Math.min(240, Math.round(image.width() * image.scaleX())));
-    selectedLayer.height = Math.max(1, Math.min(240, Math.round(image.height() * image.scaleY())));
-    image.scale({ x: 1, y: 1 });
-    positionLayer(selectedLayer, image.x(), image.y());
-    $("#layer-width").value = selectedLayer.width;
-    $("#layer-height").value = selectedLayer.height;
-  }
-  image.on("dragmove dragend", applyTransform);
-  image.on("transformend", applyTransform);
-  layerResizer = { image, transformer };
-}
-
-function updateResizer(layer) {
-  if (!layer) return;
-  if (!layerResizer) initializeResizer();
-  layerResizer.image.setAttrs({ image: layer.bitmap, x: layer.x, y: layer.y, width: layer.width, height: layer.height, scaleX: 1, scaleY: 1 });
-  layerResizer.transformer.forceUpdate();
-}
-
 function selectLayer(layer) {
   selectedLayer = layer;
   for (const item of layers) item.element.classList.toggle("selected", item === layer);
@@ -128,7 +118,6 @@ function selectLayer(layer) {
   if (layer) {
     $("#layer-width").value = layer.width;
     $("#layer-height").value = layer.height;
-    updateResizer(layer);
   }
 }
 
@@ -139,7 +128,6 @@ function positionLayer(layer, x, y) {
   layer.element.style.top = `${layer.y / 240 * 100}%`;
   layer.element.style.width = `${layer.width / 240 * 100}%`;
   layer.element.style.height = `${layer.height / 240 * 100}%`;
-  if (layer === selectedLayer) updateResizer(layer);
 }
 
 async function decodeLayer(data) {
@@ -150,13 +138,54 @@ async function decodeLayer(data) {
 }
 
 function attachLayer(layer) {
-  const element = document.createElement("button");
-  element.type = "button";
+  const element = document.createElement("div");
+  element.tabIndex = 0;
+  element.setAttribute("role", "button");
   element.className = "preview-widget image-layer";
   element.setAttribute("aria-label", "Image: drag or use arrow keys");
   element.style.backgroundImage = `url(${layer.image})`;
   element.addEventListener("focus", () => selectLayer(layer));
   layer.element = element;
+  const handle = document.createElement("button");
+  handle.type = "button";
+  handle.className = "layer-resize-handle";
+  handle.setAttribute("aria-label", "Resize image: drag or use arrow keys");
+  function resize(width, height) {
+    layer.width = Math.max(1, Math.min(240 - layer.x, Math.round(width)));
+    layer.height = Math.max(1, Math.min(240 - layer.y, Math.round(height)));
+    positionLayer(layer, layer.x, layer.y);
+    $("#layer-width").value = layer.width;
+    $("#layer-height").value = layer.height;
+  }
+  handle.addEventListener("keydown", (event) => {
+    const offsets = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] };
+    if (!offsets[event.key]) return;
+    event.preventDefault();
+    event.stopPropagation();
+    const [dx, dy] = offsets[event.key];
+    resize(layer.width + dx, layer.height + dy);
+  });
+  handle.addEventListener("pointerdown", (event) => {
+    event.stopPropagation();
+    event.preventDefault();
+    selectLayer(layer);
+    handle.focus();
+    handle.setPointerCapture(event.pointerId);
+    const startX = event.clientX, startY = event.clientY, width = layer.width, height = layer.height;
+    function move(next) {
+      const bounds = preview.getBoundingClientRect();
+      resize(width + (next.clientX - startX) * 240 / bounds.width, height + (next.clientY - startY) * 240 / bounds.height);
+    }
+    function end() {
+      handle.removeEventListener("pointermove", move);
+      handle.removeEventListener("pointerup", end);
+      handle.removeEventListener("pointercancel", end);
+    }
+    handle.addEventListener("pointermove", move);
+    handle.addEventListener("pointerup", end);
+    handle.addEventListener("pointercancel", end);
+  });
+  element.append(handle);
   layers.push(layer);
   preview.append(element);
   positionLayer(layer, layer.x, layer.y);
@@ -165,6 +194,11 @@ function attachLayer(layer) {
 
 $("#editor-add-image").addEventListener("change", async (event) => {
   const files = [...event.target.files];
+  if (layerLoading) {
+    $("#editor-status").textContent = "Wait for the current item to finish loading.";
+    event.target.value = "";
+    return;
+  }
   if (layers.length + files.length > 4) {
     $("#editor-status").textContent = "You can add up to four images.";
     event.target.value = "";
@@ -190,6 +224,52 @@ $("#editor-add-image").addEventListener("change", async (event) => {
   } catch (error) {
     $("#editor-status").textContent = `Could not add image: ${error.message}`;
   } finally { layerLoading--; event.target.disabled = false; event.target.value = ""; }
+});
+
+$("#editor-add-drawing").addEventListener("click", async () => {
+  if (layerLoading) {
+    $("#editor-status").textContent = "Wait for the current item to finish loading.";
+    return;
+  }
+  if (layers.length >= 4) {
+    $("#editor-status").textContent = "You can add up to four images, text items, or shapes.";
+    return;
+  }
+  const kind = $("#drawing-kind").value;
+  const text = $("#drawing-text").value.trim();
+  if (kind === "text" && !text) {
+    $("#editor-status").textContent = "Enter some text first.";
+    return;
+  }
+  layerLoading++;
+  $("#editor-add-drawing").disabled = true;
+  try {
+    const drawing = document.createElement("canvas");
+    const context = drawing.getContext("2d");
+    if (!context) throw new Error("Canvas is unavailable.");
+    context.font = "bold 24px sans-serif";
+    drawing.width = kind === "text" ? Math.min(240, Math.ceil(context.measureText(text).width) + 4) : 64;
+    drawing.height = kind === "text" ? 32 : 64;
+    context.fillStyle = $("#drawing-color").value;
+    if (kind === "text") {
+      context.font = "bold 24px sans-serif";
+      context.textBaseline = "middle";
+      context.fillText(text, 2, 16, 236);
+    } else if (kind === "circle") {
+      context.beginPath();
+      context.arc(32, 32, 28, 0, Math.PI * 2);
+      context.fill();
+    } else {
+      context.fillRect(4, 4, 56, 56);
+    }
+    const layer = await decodeLayer({ image: drawing.toDataURL("image/png"), x: 0, y: 0, width: drawing.width, height: drawing.height });
+    attachLayer(layer);
+    selectLayer(layer);
+    setTiltPreview(false);
+    $("#editor-status").textContent = "Added. Drag the item or its corner to resize it.";
+  } catch (error) {
+    $("#editor-status").textContent = `Could not add item: ${error.message}`;
+  } finally { layerLoading--; $("#editor-add-drawing").disabled = false; }
 });
 for (const dimension of ["width", "height"]) {
   $(`#layer-${dimension}`).addEventListener("change", (event) => {
@@ -294,9 +374,10 @@ function updateBackgroundPreview() {
     animationTimer = setInterval(() => {
       index = (index + 1) % frames.length;
       displayFrame();
-    }, 500);
+    }, 1000 / Number($("#animation-fps").value));
   }
 }
+$("#animation-fps").addEventListener("change", updateBackgroundPreview);
 
 function setTiltPreview(enabled) {
   previewTilt = enabled;
@@ -393,6 +474,13 @@ $("#editor-apply-effect").addEventListener("click", () => {
   $("#editor-status").textContent = "Animation ready. Install to send it to the device.";
   status.textContent = "Animation ready.";
 });
+$("#editor-desk-starter").addEventListener("click", () => {
+  $("#editor-effect").value = "stars";
+  $("#editor-apply-effect").click();
+  $("#timer-focus").click();
+  positionTimer(16, 80);
+  $("#editor-status").textContent = "Space & focus ready. The countdown ends about 25 minutes from now; install to send it to the device.";
+});
 
 function mediaEvent(element, name) {
   return new Promise((resolve, reject) => {
@@ -427,12 +515,13 @@ async function loadVideoBackground(file, current) {
     const context = capture.getContext("2d");
     if (!context) throw new Error("Canvas is unavailable.");
     const frames = [];
-    const count = Math.min(4, Math.max(1, Math.ceil(video.duration * 2)));
+    const fps = Number($("#animation-fps").value);
+    const count = Math.min(6, Math.max(1, Math.ceil(video.duration * fps)));
     for (let i = 0; i < count; i++) {
       if (current !== selection) return false;
       if (i) {
         const seeked = mediaEvent(video, "seeked");
-        video.currentTime = Math.min(i / 2, Math.max(0, video.duration - 0.001));
+        video.currentTime = Math.min(i / fps, Math.max(0, video.duration - 0.001));
         await seeked;
       }
       drawCover(context, video, video.videoWidth, video.videoHeight);
@@ -495,13 +584,31 @@ function readSettings() {
       x: Number($("#device-x").value), y: Number($("#device-y").value) },
     tilt: { enabled: $("#device-tilt-enabled").checked, invert: $("#device-tilt-invert").checked,
       threshold: Number($("#device-threshold").value) },
-    utcOffsetMinutes: Number($("#device-offset").value), background, animation, tiltBackground,
+    utcOffsetMinutes: Number($("#device-offset").value), background, animation, tiltBackground, frameRate: Number($("#animation-fps").value),
     layers: layers.map(({ image, x, y, width, height }) => ({ image, x, y, width, height })),
-    timer: { enabled: timerEnabled, target, x: timerX, y: timerY }
+    timer: { enabled: timerEnabled, target, x: timerX, y: timerY },
+    homeAssistant: { enabled: $("#ha-enabled").checked, entity: $("#ha-entity").value.trim(),
+      attribute: $("#ha-attribute").value.trim(), x: haX, y: haY }
   });
 }
 
 $("#ai-prompt").value = layoutPrompt();
+$("#ai-generate").addEventListener("click", async () => {
+  const button = $("#ai-generate");
+  button.disabled = true;
+  $("#ai-status").textContent = "Requesting a suggestion...";
+  try {
+    const suggested = await generateAiLayout({
+      instructions: $("#ai-instructions").value, token: $("#ai-key").value,
+      consent: $("#ai-consent").checked, signal: AbortSignal.timeout(30000)
+    });
+    applyLayoutSuggestion(readSettings(), suggested);
+    $("#ai-suggestion").value = JSON.stringify(suggested, null, 2);
+    $("#ai-status").textContent = "Suggestion ready. Select Apply suggestion to preview it.";
+  } catch (error) {
+    $("#ai-status").textContent = `Could not generate suggestion: ${error.message}`;
+  } finally { $("#ai-key").value = ""; $("#ai-consent").checked = false; button.disabled = false; }
+});
 $("#ai-copy").addEventListener("click", async () => {
   try {
     await navigator.clipboard.writeText($("#ai-prompt").value);
@@ -513,7 +620,12 @@ $("#ai-copy").addEventListener("click", async () => {
 });
 $("#ai-apply").addEventListener("click", () => {
   try {
-    const suggested = applyLayoutSuggestion(readSettings(), JSON.parse($("#ai-suggestion").value));
+    const reply = JSON.parse($("#ai-suggestion").value);
+    const suggested = applyLayoutSuggestion(readSettings(), reply);
+    if (reply.effect && reply.effect !== "keep") {
+      $("#editor-effect").value = reply.effect;
+      $("#editor-apply-effect").click();
+    }
     $("#device-clock-format").checked = suggested.clock.format24;
     $("#device-clock-seconds").checked = suggested.clock.showSeconds;
     $("#device-clock-ampm").checked = suggested.clock.showAmPm;
@@ -565,7 +677,8 @@ export async function makeDeviceImage() {
       tiltPixels = context.getImageData(0, 0, 240, 240).data;
     } finally { image.close(); }
   }
-  return makeDeviceSpiffs(settings, pixels, { ssid: $("#device-ssid").value, password: $("#device-password").value }, tiltPixels);
+  return makeDeviceSpiffs(settings, pixels, { ssid: $("#device-ssid").value, password: $("#device-password").value }, tiltPixels,
+    { url: $("#ha-url").value.trim(), token: $("#ha-token").value, ca: $("#ha-ca").value });
 }
 
 $("#device-export").addEventListener("click", () => {
@@ -576,7 +689,7 @@ $("#device-export").addEventListener("click", () => {
     link.download = "holocubic-web-settings.json";
     link.click();
     setTimeout(() => URL.revokeObjectURL(url), 1000);
-    status.textContent = "Settings exported without Wi-Fi credentials.";
+    status.textContent = "Settings exported without Wi-Fi or Home Assistant credentials.";
   } catch (error) { status.textContent = error.message; }
 });
 
@@ -612,6 +725,7 @@ $("#device-import").addEventListener("change", async (event) => {
     }
     if (current !== selection || currentTilt !== tiltSelection) return;
     animation = data.animation;
+    $("#animation-fps").value = data.frameRate;
     tiltBackground = data.tiltBackground;
     $("#tilt-status").textContent = tiltBackground ? "Tilt image imported." : "Tilt view uses the main background.";
     setTiltPreview(false);
@@ -634,6 +748,11 @@ $("#device-import").addEventListener("change", async (event) => {
     timerPreview.hidden = !data.timer.enabled;
     if (data.timer.target) $("#timer-target").value = localDateTime(data.timer.target * 1000);
     positionTimer(data.timer.x, data.timer.y);
+    $("#ha-enabled").checked = data.homeAssistant.enabled;
+    $("#ha-entity").value = data.homeAssistant.entity;
+    $("#ha-attribute").value = data.homeAssistant.attribute;
+    haPreview.hidden = !data.homeAssistant.enabled;
+    positionHa(data.homeAssistant.x, data.homeAssistant.y);
     position(data.clock.x, data.clock.y);
     updateClockPreview();
     status.textContent = "Settings imported. Wi-Fi credentials were not changed.";

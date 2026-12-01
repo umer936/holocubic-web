@@ -31,7 +31,7 @@
               <label for="device-background">Background image or short video (optional)</label>
               <input id="device-background" type="file" accept="image/*,video/*">
               <button id="device-clear-background" type="button">Remove background</button>
-              <p class="hint">Videos loop up to their first 2 seconds at 2 frames per second. Animated images use their first frame.</p>
+              <p class="hint">Videos become short loops of up to six frames. Animated images use their first frame.</p>
             </div>
             <div>
               <label class="check"><input id="device-clock-enabled" type="checkbox" checked> Show clock</label>
@@ -64,6 +64,24 @@
             <input id="device-password" type="password" autocomplete="off">
           </details>
           <details class="optional-details">
+            <summary>Live Home Assistant state (experimental, optional)</summary>
+            <p class="hint">Show one entity's state or attribute on the device, refreshed about once a minute. Requires Wi-Fi, a synchronized clock, and HTTPS with a trusted certificate. This does not subscribe to events.</p>
+            <p class="warning">The access token is stored unencrypted on the device and can grant access to Home Assistant. Use a dedicated account with the least access possible. Only use a trusted network and device.</p>
+            <label class="check"><input id="ha-enabled" type="checkbox"> Show an entity state</label>
+            <label for="ha-entity">Entity ID</label>
+            <input id="ha-entity" type="text" placeholder="sensor.temperature" maxlength="64">
+            <label for="ha-attribute">Attribute (optional)</label>
+            <input id="ha-attribute" type="text" placeholder="message" maxlength="32">
+            <p class="hint">For a calendar entity, try its <code>message</code> attribute to show an event title. The device shows up to 14 ASCII characters.</p>
+            <label for="ha-url">Home Assistant HTTPS address</label>
+            <input id="ha-url" type="url" placeholder="https://home.example.com:8123" autocomplete="off">
+            <label for="ha-token">Long-lived access token</label>
+            <input id="ha-token" type="password" autocomplete="off">
+            <label for="ha-ca">Certificate authority (PEM)</label>
+            <textarea id="ha-ca" rows="4" placeholder="-----BEGIN CERTIFICATE-----"></textarea>
+            <p class="hint">Use the CA that signed your Home Assistant HTTPS certificate, not an insecure connection. The address must match the certificate. The token and certificate are not included in exported settings.</p>
+          </details>
+          <details class="optional-details">
             <summary>Save or load settings (optional)</summary>
             <p class="hint">Export a JSON backup to reuse your layout later, or import a previous export. This does not install anything.</p>
             <div class="actions">
@@ -81,6 +99,8 @@
           </details>
           <label class="check"><input id="device-confirm" type="checkbox"> I understand that this replaces the existing application and all animations on a compatible HoloClock.</label>
           <button type="button" id="device-install" class="primary" disabled>Choose device &amp; install</button>
+          <button type="button" id="device-time-only" disabled>Set time only</button>
+          <p class="hint">After power loss, use Set time only to sync an existing HoloCubic Web installation without reinstalling.</p>
           <progress id="device-progress" max="100" value="0" aria-label="Installation progress"></progress>
           <p id="device-status" class="hint" role="status" aria-live="polite"></p>
         </section>
@@ -90,9 +110,13 @@
             <div id="editor-stage"></div>
             <div>
               <h3>Background &amp; animation</h3>
+              <button id="editor-desk-starter" type="button">Space &amp; focus starter</button>
+              <p class="hint">Replaces the background with floating stars and sets a countdown for 25 minutes from now. Your image layers stay.</p>
               <label for="editor-background">Choose image or video</label>
               <input id="editor-background" type="file" accept="image/*,video/*">
-              <p class="hint">A video becomes a short loop: its first 2 seconds, at 2 frames per second. Animated GIFs use only their first frame.</p>
+              <label for="animation-fps">Animation speed</label>
+              <select id="animation-fps"><option value="1">1 frame per second (up to 6 seconds)</option><option value="2" selected>2 frames per second (up to 3 seconds)</option><option value="3">3 frames per second (up to 2 seconds)</option></select>
+              <p class="hint">Choose a speed before uploading a video. Up to six frames are captured from its beginning; animated GIFs use their first frame. Changing the speed later changes playback, not the captured frames.</p>
               <label for="editor-effect">Or try a built-in animation</label>
               <select id="editor-effect">
                 <option value="orbit">Orbiting lights</option>
@@ -104,10 +128,16 @@
               <h3>Images &amp; countdown</h3>
               <label for="editor-add-image">Add images</label>
               <input id="editor-add-image" type="file" accept="image/*" multiple>
-              <p class="hint">Add up to four still images, then drag or select one to resize or remove it.</p>
+              <p class="hint">Add up to four images, text items, or shapes. Select one and drag its corner to resize it.</p>
+              <label for="drawing-kind">Add text or a shape</label>
+              <select id="drawing-kind"><option value="text">Text</option><option value="circle">Circle</option><option value="square">Square</option></select>
+              <label for="drawing-text">Text (for text items)</label>
+              <input id="drawing-text" type="text" maxlength="40" placeholder="e.g. Focus time">
+              <label for="drawing-color">Color</label>
+              <input id="drawing-color" type="color" value="#80dfce">
+              <button id="editor-add-drawing" type="button">Add to display</button>
               <div id="layer-controls" hidden>
-                <p class="hint">Drag the corners to resize the selected image, or use the fields for exact dimensions.</p>
-                <div id="layer-resize-stage" aria-hidden="true"></div>
+                <p class="hint">Drag the corner on the display, or use the fields for exact dimensions.</p>
                 <div class="studio-position">
                   <label for="layer-width">Width <input id="layer-width" type="number" min="1" max="240"></label>
                   <label for="layer-height">Height <input id="layer-height" type="number" min="1" max="240"></label>
@@ -117,6 +147,7 @@
               <label class="check"><input id="timer-enabled" type="checkbox"> Show countdown</label>
               <label for="timer-target">Count down to</label>
               <input id="timer-target" type="datetime-local">
+              <button type="button" id="timer-focus">Set a 25-minute countdown</button>
               <p class="hint">Drag the countdown on the display. It needs a synchronized clock.</p>
               <h3>Tilt view</h3>
               <p class="hint">Optionally choose a different still image for the image-only view. Tilt switching must be enabled. With a different image, clock-view layers and widgets are not shown.</p>
@@ -127,7 +158,15 @@
               <p id="tilt-status" class="hint" role="status" aria-live="polite"></p>
               <details class="optional-details">
                 <summary>Get an AI layout suggestion</summary>
-                <p class="hint">Copy this generic prompt to an AI tool of your choice, then paste its JSON reply below. Nothing is sent from this site. Suggestions only change clock and countdown position and clock format; review the preview before installing.</p>
+                <p class="hint">Describe a style and optionally send it to OpenAI, or use the manual copy-and-paste option below. Suggestions can change clock and countdown positions, clock format, and the background effect. Review the reply and preview before installing.</p>
+                <label for="ai-instructions">What would you like?</label>
+                <textarea id="ai-instructions" rows="3" maxlength="1000" placeholder="A clean space-themed clock with room for a focus timer"></textarea>
+                <label for="ai-key">OpenAI API key (not saved)</label>
+                <input id="ai-key" type="password" autocomplete="off">
+                <p class="hint">Using the button sends only your description and a generic layout prompt to OpenAI, along with your API key. OpenAI may charge for use and retain requests. Don’t include private information. Browser extensions can access page data; use a restricted key on a trusted browser.</p>
+                <label class="check"><input id="ai-consent" type="checkbox"> I want to send this description to OpenAI.</label>
+                <button type="button" id="ai-generate">Generate suggestion</button>
+                <p class="hint">Or copy this prompt to another AI tool and paste its reply:</p>
                 <label for="ai-prompt">Prompt</label>
                 <textarea id="ai-prompt" rows="5" readonly></textarea>
                 <button type="button" id="ai-copy">Copy prompt</button>
@@ -208,7 +247,7 @@
           <h2>Connect the device to Home Assistant</h2>
           <p>This creates a configuration for firmware running on the device, not a Home Assistant dashboard card. Once built, installed, and paired, the device can display selected Home Assistant entity states and expose a backlight switch to Home Assistant. The preview shows examples only.</p>
           <div class="warning"><strong>Separate firmware and tools required.</strong> This experimental ESPHome configuration is not part of HoloCubic Web firmware, is not a ready-to-flash binary, and has not been tested on the device. Building and installing it requires ESPHome separately and replaces the existing firmware. The one-click installer above does not install it.</div>
-          <p>Direct Home Assistant integration for HoloCubic Web firmware, including device reports and event subscriptions, is not implemented yet. This ESPHome export reads entity state or attributes; it does not subscribe to arbitrary Home Assistant events.</p>
+          <p>HoloCubic Web firmware can separately display one Home Assistant entity state using the optional HTTPS connection above. It does not report device data or subscribe to events. This ESPHome export reads entity state or attributes; it does not subscribe to arbitrary Home Assistant events.</p>
           <div class="studio-layout">
             <div>
               <div id="studio-preview" class="studio-preview" aria-label="240 by 240 display preview"></div>
@@ -227,7 +266,7 @@
         </details>
         <section class="footer-card"><h2>Other projects</h2><p>Some stock firmware versions have their own settings interface; HoloCubic Web firmware does not. File management and first-time setup are not available here yet. <a href="https://github.com/fiberpunk1/HoloClock" target="_blank" rel="noopener noreferrer">Stock HoloClock firmware and themes</a> &middot; <a href="https://github.com/umer936/HoloCubic-AIO-Enhanced" target="_blank" rel="noopener noreferrer">HoloCubic AIO project</a></p></section>
         </details>
-        <footer>Built for HoloCubic &middot; Files stay in your browser</footer>
+        <footer>Built for HoloCubic &middot; AI requests are opt-in</footer>
       </main>
     </div>
     <script type="module" src="/src/main.js"></script>

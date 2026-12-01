@@ -44,6 +44,7 @@ function refresh() {
   confirm.disabled = busy || !!port;
   $("#device-confirm").disabled = busy || !!port;
   $("#device-install").disabled = !supported || busy || !!port || !$("#device-confirm").checked;
+  $("#device-time-only").disabled = !supported || busy || !!port;
   $("#send-text").disabled = !port || busy;
   $("#send").disabled = !port || busy;
   $("#sync-time").disabled = !port || busy;
@@ -280,6 +281,20 @@ async function setDeviceTime(selected) {
   await new Promise((resolve) => setTimeout(resolve, 2000));
   await syncDeviceTime(selected);
 }
+
+$("#device-time-only").addEventListener("click", async () => {
+  busy = true;
+  refresh();
+  const output = $("#device-status");
+  try {
+    const selected = await requestDevice();
+    output.textContent = "Setting the time...";
+    await syncDeviceTime(selected);
+    output.textContent = "Clock synchronized from this computer. Nothing was reinstalled.";
+  } catch (error) {
+    output.textContent = `Time sync failed: ${errorText(error)}`;
+  } finally { busy = false; refresh(); }
+});
 
 $("#device-install").addEventListener("click", async () => {
   busy = true;
