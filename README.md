@@ -13,7 +13,7 @@ npm install
 npm run dev
 ```
 
-Open the displayed localhost URL in Chrome or Edge on Windows or Linux. Web Serial requires a secure context (HTTPS or localhost), browser permission, and OS permission to access the USB serial device. Linux users may need to join their distribution's serial-port access group and log in again. Close other serial tools before connecting. The optional CH340 filter makes the browser picker shorter; turn it off if your adapter is different. Browsers do not expose operating-system COM or tty names to the page.
+Open the displayed localhost URL in a browser with Web Serial on Windows or Linux. Web Serial requires a secure context (HTTPS or localhost), browser permission, and OS permission to access the USB serial device. Linux users may need to join their distribution's serial-port access group and log in again. Close other serial tools before connecting. The optional CH340 filter makes the browser picker shorter; turn it off if your adapter is different. Browsers do not expose operating-system COM or tty names to the page.
 
 ## Firmware updates
 
@@ -38,7 +38,7 @@ The studio exports a separate ESPHome configuration, not a stock HoloClock theme
 3. Download `holoclock.yaml` and, if selected, `background.png` into the same ESPHome configuration directory. Add `wifi_ssid`, `wifi_password`, and a unique `api_encryption_key` to your own `secrets.yaml` locally. The encryption key must be 32 random bytes encoded in base64; you can generate one with `python -c "import secrets,base64; print(base64.b64encode(secrets.token_bytes(32)).decode())"`. The export contains no credentials.
 4. Compile and install with ESPHome, then add the device to Home Assistant so it can provide the configured entity states and time. ESPHome downloads the Roboto font during compilation. The configuration is a starting point, not a tested turnkey installation.
 
-The builders work without Web Serial, including in browsers that support the relevant media codecs and canvas features. Firefox does not currently expose Web Serial by default, so USB inspection, flashing, and the serial console require a supported browser such as Chrome or Edge.
+The builders work without Web Serial, including in browsers that support the relevant media codecs and canvas features. USB inspection, flashing, and the serial console need Web Serial. Desktop Firefox 151 and newer support it but may require a site-permission add-on; this tool's Firefox flashing flow has not been tested. Chrome and Edge also support Web Serial.
 
 The console uses 115200 baud and remote buttons send the [AIO firmware serial commands](https://github.com/umer936/HoloCubic-AIO-Enhanced/blob/main/AIO_Firmware_PIO/src/HoloCubic_AIO.cpp); stock HoloClock does not implement them. HoloClock firmware may print Wi-Fi credentials to serial, so review logs before sharing. Disconnect the console before flashing. File management and first-time flashing are not implemented. Live integrations require firmware support; an animation image alone cannot provide them.
 

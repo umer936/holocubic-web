@@ -27,8 +27,8 @@ let busy = false;
 let closing = false;
 
 $("#compatibility").textContent = supported
-  ? "Use Chrome or Edge on Windows or Linux. Select the USB serial port when prompted."
-  : "USB connection and flashing require Web Serial: use Chrome or Edge on Windows or Linux over HTTPS or localhost. The builders do not require Web Serial.";
+  ? "Web Serial is available. Select the USB serial port when prompted; Firefox may ask you to install a site-permission add-on."
+  : "USB connection and flashing require Web Serial over HTTPS or localhost. Try Chrome, Edge, or desktop Firefox 151 or newer. The builders do not require Web Serial.";
 
 function refresh() {
   flash.disabled = !supported || busy || !!port || !firmware.files.length || !confirm.checked;
