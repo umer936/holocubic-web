@@ -4,6 +4,8 @@ import { APP_ADDRESS, CLOCK_SPIFFS_ADDRESS, CLOCK_SPIFFS_SIZE, PARTITION_ADDRESS
 import { makeClockSpiffs } from "./spiffs.js";
 import { mediaToMjpeg } from "./media.js";
 import "./style.css";
+import "./studio.css";
+import "./studio.js";
 
 const $ = (selector) => document.querySelector(selector);
 const firmware = $("#firmware");
@@ -26,7 +28,7 @@ let closing = false;
 
 $("#compatibility").textContent = supported
   ? "Use Chrome or Edge on Windows or Linux. Select the USB serial port when prompted."
-  : "Web Serial is unavailable. Use Chrome or Edge on Windows or Linux over HTTPS or localhost.";
+  : "USB connection and flashing require Web Serial: use Chrome or Edge on Windows or Linux over HTTPS or localhost. The builders do not require Web Serial.";
 
 function refresh() {
   flash.disabled = !supported || busy || !!port || !firmware.files.length || !confirm.checked;

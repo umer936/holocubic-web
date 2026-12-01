@@ -72,7 +72,28 @@
           <button id="build-spiffs">Build &amp; download SPIFFS image</button>
           <p id="build-status" class="hint" role="status" aria-live="polite"></p>
         </section>
-        <section class="footer-card"><h2>More ways to manage your device</h2><p>Use your device's existing web interface for settings. Live appointments, file management, and first-time setup are not available here yet. <a href="https://github.com/fiberpunk1/HoloClock" target="_blank" rel="noopener noreferrer">HoloClock firmware and themes</a> &middot; <a href="https://github.com/umer936/HoloCubic-AIO-Enhanced" target="_blank" rel="noopener noreferrer">AIO desktop tool</a></p></section>
+        <section class="footer-card">
+          <span class="step">04 / LIVE DISPLAY STUDIO</span>
+          <h2>Design a Home Assistant display</h2>
+          <p>Drag widgets on the preview or adjust their coordinates. Connect each live widget to a Home Assistant entity or attribute. Preview values are examples, not live data.</p>
+          <div class="warning"><strong>Separate firmware required.</strong> ESPHome replaces the stock HoloClock firmware and features. This experimental export is not a firmware binary and has not been tested on the device. Build and install it separately with ESPHome; this page's updater cannot convert firmware.</div>
+          <div class="studio-layout">
+            <div>
+              <div id="studio-preview" class="studio-preview" aria-label="240 by 240 display preview"></div>
+              <p class="hint">Use arrow keys on a focused widget for precise positioning.</p>
+              <label for="studio-background">Background image (optional)</label>
+              <input id="studio-background" type="file" accept="image/*">
+              <button id="studio-download-background" disabled>Download background.png</button>
+              <label for="studio-timezone">Clock time zone</label>
+              <input id="studio-timezone" type="text" placeholder="America/Chicago">
+            </div>
+            <div id="studio-widgets"></div>
+          </div>
+          <button id="studio-export" class="primary">Download ESPHome configuration</button>
+          <p id="studio-status" class="hint" role="status" aria-live="polite"></p>
+          <p class="hint">Requires Home Assistant and ESPHome to build, install, pair, and supply entity values. Prayer, flight, calendar, and notification data need corresponding Home Assistant entities. No secrets are included in the export.</p>
+        </section>
+        <section class="footer-card"><h2>More ways to manage your device</h2><p>Use your device's existing web interface for settings. File management and first-time setup are not available here yet. <a href="https://github.com/fiberpunk1/HoloClock" target="_blank" rel="noopener noreferrer">HoloClock firmware and themes</a> &middot; <a href="https://github.com/umer936/HoloCubic-AIO-Enhanced" target="_blank" rel="noopener noreferrer">AIO desktop tool</a></p></section>
         <footer>Built for HoloCubic &middot; Files stay in your browser</footer>
       </main>
     </div>

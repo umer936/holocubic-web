@@ -23,7 +23,7 @@ function jpeg(canvas, quality) {
   ));
 }
 
-function drawCover(context, source, width, height) {
+export function drawCover(context, source, width, height) {
   const scale = Math.max(240 / width, 240 / height);
   context.fillStyle = "#000";
   context.fillRect(0, 0, 240, 240);
