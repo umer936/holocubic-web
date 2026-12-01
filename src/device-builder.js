@@ -251,6 +251,53 @@ function updateBackgroundPreview() {
   }
 }
 
+$("#editor-choose-background").addEventListener("click", () => $("#device-background").click());
+$("#editor-apply-effect").addEventListener("click", () => {
+  selection++;
+  const context = canvas.getContext("2d");
+  if (!context) {
+    $("#editor-status").textContent = "Canvas is unavailable.";
+    return;
+  }
+  const frames = [];
+  let firstFrame;
+  for (let frame = 0; frame < 4; frame++) {
+    context.fillStyle = "#000";
+    context.fillRect(0, 0, 240, 240);
+    if ($("#editor-effect").value === "orbit") {
+      context.strokeStyle = "#16434b";
+      context.lineWidth = 2;
+      context.beginPath();
+      context.ellipse(120, 120, 88, 55, -0.5, 0, Math.PI * 2);
+      context.stroke();
+      for (let light = 0; light < 3; light++) {
+        const angle = frame * Math.PI / 2 + light * Math.PI * 2 / 3;
+        const x = 120 + 88 * Math.cos(angle) * Math.cos(-0.5) - 55 * Math.sin(angle) * Math.sin(-0.5);
+        const y = 120 + 88 * Math.cos(angle) * Math.sin(-0.5) + 55 * Math.sin(angle) * Math.cos(-0.5);
+        context.fillStyle = ["#6dfbe7", "#81a7ff", "#ffbaeb"][light];
+        context.beginPath();
+        context.arc(x, y, 5, 0, Math.PI * 2);
+        context.fill();
+      }
+    } else {
+      context.strokeStyle = ["#266c87", "#45b8d5", "#9cf5ff", "#45b8d5"][frame];
+      context.lineWidth = 5;
+      context.beginPath();
+      context.arc(120, 120, [65, 72, 79, 72][frame], 0, Math.PI * 2);
+      context.stroke();
+    }
+    frames.push(canvas.toDataURL("image/png"));
+    if (frame === 0) firstFrame = context.getImageData(0, 0, 240, 240);
+  }
+  background = frames[0];
+  animation = frames.slice(1);
+  context.putImageData(firstFrame, 0, 0);
+  $("#device-background").value = "";
+  updateBackgroundPreview();
+  $("#editor-status").textContent = "Animation ready. Install to send it to the device.";
+  status.textContent = "Animation ready.";
+});
+
 function mediaEvent(element, name) {
   return new Promise((resolve, reject) => {
     const timer = setTimeout(() => finish(new Error("Timed out loading the video.")), 15000);
@@ -316,9 +363,15 @@ $("#device-background").addEventListener("change", async (event) => {
     const loaded = file.type.startsWith("video/")
       ? await loadVideoBackground(file, current)
       : await loadBackground(file, current);
-    if (loaded) status.textContent = animation.length ? "Video background ready." : "Background ready.";
+    if (loaded) {
+      status.textContent = animation.length ? "Video background ready." : "Background ready.";
+      $("#editor-status").textContent = status.textContent;
+    }
   } catch (error) {
-    if (current === selection) status.textContent = `Could not load background: ${error.message}`;
+    if (current === selection) {
+      status.textContent = `Could not load background: ${error.message}`;
+      $("#editor-status").textContent = status.textContent;
+    }
   } finally { backgroundLoading--; }
 });
 $("#device-clear-background").addEventListener("click", () => {

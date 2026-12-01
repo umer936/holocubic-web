@@ -89,9 +89,20 @@
           <div class="editor-layout">
             <div id="editor-stage"></div>
             <div>
+              <h3>Background &amp; animation</h3>
+              <button id="editor-choose-background" type="button">Choose image or video</button>
+              <p class="hint">A video becomes a short loop: its first 2 seconds, at 2 frames per second. Animated GIFs use only their first frame.</p>
+              <label for="editor-effect">Or try a built-in animation</label>
+              <select id="editor-effect">
+                <option value="orbit">Orbiting lights</option>
+                <option value="pulse">Pulsing halo</option>
+              </select>
+              <button id="editor-apply-effect" type="button">Use animation</button>
+              <p class="hint">This replaces the current background; your clock, countdown, and image layers stay in place.</p>
+              <h3>Images &amp; countdown</h3>
               <label for="editor-add-image">Add images</label>
               <input id="editor-add-image" type="file" accept="image/*" multiple>
-              <p class="hint">Add up to four still images, then drag or select one to resize or remove it. Add a short animated background using the video input outside the editor.</p>
+              <p class="hint">Add up to four still images, then drag or select one to resize or remove it.</p>
               <div id="layer-controls" hidden>
                 <div class="studio-position">
                   <label for="layer-width">Width <input id="layer-width" type="number" min="1" max="240"></label>

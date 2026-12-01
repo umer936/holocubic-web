@@ -10,10 +10,13 @@ namespace {
 constexpr int screenSize = 240;
 constexpr int imuAddress = 0x68;
 Adafruit_ST7789 display(-1, 2, 4);
+GFXcanvas1 clockMask(screenSize, 32);
+GFXcanvas1 timerMask(screenSize, 24);
 int clockX = 16, clockY = 16, threshold = 4000, utcOffset = 0;
 bool clockEnabled = true, tiltEnabled = true, invertTilt = false, use24Hour = true;
 bool showSeconds = false, showAmPm = false;
 bool showClock = true, imuReady = false, redraw = true;
+bool redrawText = false;
 bool timerEnabled = false;
 int timerX = 16, timerY = 80;
 time_t timerTarget = 0;
@@ -39,42 +42,15 @@ bool readTilt(int16_t &value) {
   return true;
 }
 
-void drawBackground() {
-  char path[24] = "/background.rgb";
-  if (animationFrame > 0) snprintf(path, sizeof(path), "/frame%d.rgb", animationFrame);
-  File image = SPIFFS.open(path, "r");
-  if (!image) {
-    if (animationFrame > 0) Serial.println("ERROR animation frame unavailable");
-    display.fillScreen(ST77XX_BLACK);
+void drawScreen(bool full) {
+  if (!clockMask.getBuffer() || !timerMask.getBuffer()) {
+    Serial.println("ERROR display buffer allocation failed");
+    redraw = redrawText = false;
     return;
   }
-  if (image.size() != screenSize * screenSize * 2) {
-    Serial.println("ERROR invalid background size");
-    display.fillScreen(ST77XX_BLACK);
-    return;
-  }
-  uint8_t bytes[screenSize * 2];
-  uint16_t pixels[screenSize];
-  for (int y = 0; y < screenSize; ++y) {
-    if (image.read(bytes, sizeof(bytes)) != sizeof(bytes)) {
-      Serial.println("ERROR background read failed");
-      display.fillScreen(ST77XX_BLACK);
-      return;
-    }
-    for (int x = 0; x < screenSize; ++x) pixels[x] = (bytes[x * 2] << 8) | bytes[x * 2 + 1];
-    display.drawRGBBitmap(0, y, pixels, screenSize, 1);
-  }
-  static bool reported = false;
-  if (!reported) { Serial.println("BACKGROUND OK"); reported = true; }
-  static bool animationReported = false;
-  if (animationFrame > 0 && !animationReported) {
-    Serial.println("ANIMATION OK");
-    animationReported = true;
-  }
-}
-
-void drawScreen() {
-  drawBackground();
+  clockMask.fillScreen(0);
+  timerMask.fillScreen(0);
+  int firstRow = screenSize, lastRow = 0;
   if (clockEnabled && showClock) {
     const time_t local = time(nullptr) + utcOffset * 60;
     char text[16];
@@ -89,10 +65,13 @@ void drawScreen() {
       strftime(text, sizeof(text), format, &clockTime);
     }
     const int length = 5 + (showSeconds ? 3 : 0) + (amPm ? 3 : 0);
-    display.setTextSize(length * 24 <= screenSize ? 4 : 3);
-    display.setTextColor(ST77XX_WHITE);
-    display.setCursor(clockX, clockY);
-    display.print(text);
+    const int size = length * 24 <= screenSize ? 4 : 3;
+    clockMask.setTextSize(size);
+    clockMask.setTextColor(1);
+    clockMask.setCursor(clockX, 0);
+    clockMask.print(text);
+    firstRow = min(firstRow, clockY);
+    lastRow = max(lastRow, min(screenSize, clockY + size * 8));
   }
   if (timerEnabled && showClock) {
     char text[20] = "--:--:--";
@@ -107,17 +86,57 @@ void drawScreen() {
         snprintf(text, sizeof(text), "%02ld:%02ld:%02ld", remaining / 3600, remaining / 60 % 60, remaining % 60);
       }
     }
-    display.setTextSize(3);
-    display.setTextColor(ST77XX_WHITE);
-    display.setCursor(timerX, timerY);
-    display.print(text);
+    timerMask.setTextSize(3);
+    timerMask.setTextColor(1);
+    timerMask.setCursor(timerX, 0);
+    timerMask.print(text);
+    firstRow = min(firstRow, timerY);
+    lastRow = max(lastRow, min(screenSize, timerY + 24));
     static bool timerReported = false;
     if (!timerReported) { Serial.println("COUNTDOWN DRAWN"); timerReported = true; }
   }
   static int lastDrawMode = -1;
   const int drawMode = clockEnabled && showClock;
   if (drawMode != lastDrawMode) { Serial.println(drawMode ? "DRAW clock" : "DRAW image"); lastDrawMode = drawMode; }
-  redraw = false;
+  if (full) { firstRow = 0; lastRow = screenSize; }
+  if (firstRow < lastRow) {
+    char path[24] = "/background.rgb";
+    if (animationFrame > 0) snprintf(path, sizeof(path), "/frame%d.rgb", animationFrame);
+    File image = SPIFFS.open(path, "r");
+    if (!image && animationFrame > 0) Serial.println("ERROR animation frame unavailable");
+    if (image && image.size() != screenSize * screenSize * 2) {
+      Serial.println("ERROR invalid background size");
+      image.close();
+    }
+    if (image && !image.seek(firstRow * screenSize * 2)) {
+      Serial.println("ERROR background seek failed");
+      image.close();
+    }
+    uint8_t bytes[screenSize * 2];
+    uint16_t pixels[screenSize];
+    for (int y = firstRow; y < lastRow; ++y) {
+      if (image && image.read(bytes, sizeof(bytes)) != sizeof(bytes)) {
+        Serial.println("ERROR background read failed");
+        image.close();
+      }
+      for (int x = 0; x < screenSize; ++x) {
+        pixels[x] = image ? (bytes[x * 2] << 8) | bytes[x * 2 + 1] : ST77XX_BLACK;
+        if ((clockEnabled && showClock && y >= clockY && y < clockY + 32 && clockMask.getPixel(x, y - clockY)) ||
+            (timerEnabled && showClock && y >= timerY && y < timerY + 24 && timerMask.getPixel(x, y - timerY))) {
+          pixels[x] = ST77XX_WHITE;
+        }
+      }
+      display.drawRGBBitmap(0, y, pixels, screenSize, 1);
+    }
+    static bool reported = false;
+    if (image && !reported) { Serial.println("BACKGROUND OK"); reported = true; }
+    static bool animationReported = false;
+    if (image && animationFrame > 0 && !animationReported) {
+      Serial.println("ANIMATION OK");
+      animationReported = true;
+    }
+  }
+  redraw = redrawText = false;
 }
 
 void readSerial() {
@@ -228,8 +247,8 @@ void loop() {
   const time_t tick = now >= 1609459200 ? ((showSeconds || timerEnabled) ? now : now / 60) : -1;
   if (tick != previousTick) {
     previousTick = tick;
-    if ((clockEnabled || timerEnabled) && showClock) redraw = true;
+    if ((clockEnabled || timerEnabled) && showClock) redrawText = true;
   }
-  if (redraw) drawScreen();
+  if (redraw || redrawText) drawScreen(redraw);
   delay(10);
 }
