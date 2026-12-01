@@ -1,12 +1,13 @@
 import { ESPLoader, Transport } from "esptool-js";
 import SparkMD5 from "spark-md5";
-import { APP_ADDRESS, validateFirmware } from "./flash.js";
+import { APP_ADDRESS, PARTITION_ADDRESS, PARTITION_SIZE, validateFirmware, validatePartitionTable } from "./flash.js";
 import "./style.css";
 
 const $ = (selector) => document.querySelector(selector);
 const firmware = $("#firmware");
 const confirm = $("#confirm");
 const flash = $("#flash");
+const inspect = $("#inspect");
 const connect = $("#connect");
 const disconnect = $("#disconnect");
 const log = $("#log");
@@ -26,6 +27,7 @@ $("#compatibility").textContent = supported
 
 function refresh() {
   flash.disabled = !supported || busy || !!port || !firmware.files.length || !confirm.checked;
+  inspect.disabled = !supported || busy || !!port;
   connect.disabled = !supported || busy || !!port;
   disconnect.disabled = !port || busy;
   firmware.disabled = busy || !!port;
@@ -134,25 +136,46 @@ $("#clear").addEventListener("click", () => { log.textContent = ""; });
 firmware.addEventListener("change", () => { confirm.checked = false; refresh(); });
 confirm.addEventListener("change", refresh);
 
-flash.addEventListener("click", async () => {
+async function deviceOperation(write) {
   // Request the port before awaiting file I/O to retain the browser's user activation.
   busy = true;
   refresh();
   let transport;
+  let loader;
+  let connected = false;
+  let result = "";
   try {
     const selected = await navigator.serial.requestPort();
-    const bytes = new Uint8Array(await firmware.files[0].arrayBuffer());
-    validateFirmware(bytes);
+    let bytes;
+    if (write) {
+      bytes = new Uint8Array(await firmware.files[0].arrayBuffer());
+      validateFirmware(bytes);
+    }
     status.textContent = "Connecting to the ESP32 bootloader...";
     progress.value = 0;
     transport = new Transport(selected, true);
-    const loader = new ESPLoader({
+    loader = new ESPLoader({
       transport,
       baudrate: 115200,
       terminal: { clean() {}, write: append, writeLine: (text) => append(`${text}\n`) }
     });
     const chip = await loader.main();
+    connected = true;
     if (loader.chip.CHIP_NAME !== "ESP32") throw new Error(`Detected ${chip}; this tool only supports the original ESP32.`);
+    if (!loader.IS_STUB) throw new Error("This device does not support the partition read needed for a safe update.");
+    status.textContent = "Reading and checking the partition table...";
+    const partitions = await loader.readFlash(PARTITION_ADDRESS, PARTITION_SIZE);
+    // esptool-js leaves the stub's trailing binary MD5 frame in the transport.
+    const digest = await transport.read(5000);
+    if (!(digest instanceof Uint8Array) || digest.length !== 16 ||
+        [...digest].map((byte) => byte.toString(16).padStart(2, "0")).join("") !== SparkMD5.ArrayBuffer.hash(partitions)) {
+      throw new Error("Partition table read verification failed.");
+    }
+    validatePartitionTable(partitions);
+    if (!write) {
+      result = `${chip}: partition layout matches the supported AIO layout. Firmware compatibility still must be checked.`;
+      return;
+    }
     status.textContent = "Writing firmware. Do not disconnect the device.";
     await loader.writeFlash({
       fileArray: [{ data: bytes, address: APP_ADDRESS }],
@@ -161,19 +184,24 @@ flash.addEventListener("click", async () => {
       calculateMD5Hash: (data) => SparkMD5.ArrayBuffer.hash(data),
       reportProgress: (_index, written, total) => { progress.value = total ? (written / total) * 100 : 0; }
     });
-    status.textContent = "Firmware written and verified. Resetting the device...";
-    await loader.after("hard_reset");
-    status.textContent = "Firmware written and verified. Device reset requested.";
+    result = "Firmware written and verified.";
     confirm.checked = false;
   } catch (error) {
-    status.textContent = `Flash failed: ${errorText(error)}. If writing started, the device may need reflashing.`;
+    result = `${write ? "Flash" : "Inspection"} failed: ${errorText(error)}${write ? " If writing started, the device may need reflashing." : ""}`;
   } finally {
+    if (connected) {
+      try { await loader.after("hard_reset"); }
+      catch (error) { result += ` Reset failed: ${errorText(error)}`; }
+    }
     if (transport) {
       try { await transport.disconnect(); }
-      catch (error) { status.textContent += ` Port close failed: ${errorText(error)}`; }
+      catch (error) { result += ` Port close failed: ${errorText(error)}`; }
     }
+    status.textContent = result;
     busy = false;
     refresh();
   }
-});
+}
+inspect.addEventListener("click", () => deviceOperation(false));
+flash.addEventListener("click", () => deviceOperation(true));
 refresh();

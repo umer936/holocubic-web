@@ -15,9 +15,11 @@ Open the displayed localhost URL in Chrome or Edge on Windows or Linux. Web Seri
 
 ## Firmware updates
 
-Download the **application** `.bin` from a release matching your device and its existing partition table. The tool writes it at `0x10000`, rejects files larger than the current upstream `0x3D0000` app slot, checks the ESP32 image header, and asks for confirmation. It does not erase the entire flash. Writing erases the sectors occupied by the image; disconnecting or flashing incompatible firmware can leave the device unbootable. Back up important data first. File and size checks cannot establish firmware provenance or compatibility; verify the release checksums independently.
+Download the **application** `.bin` from a release matching your device and its existing partition table. The tool writes it at `0x10000`, rejects files larger than the current upstream `0x3D0000` app slot, checks the ESP32 image header, verifies the device's partition table, and asks for confirmation. The **Inspect device layout** button performs the same read-only partition check without flashing; it resets the device. It does not erase the entire flash. Writing erases the sectors occupied by the image; disconnecting or flashing incompatible firmware can leave the device unbootable. Back up important data first. These checks cannot establish firmware provenance or compatibility; verify the release checksums independently.
 
 This is **not** a first-install, firmware-conversion, or recovery flasher: it does not write bootloader, partition table, or boot selector. A device running Fiberpunk or another non-AIO firmware cannot be assumed to have a compatible partition table. The [current upstream partition table](https://github.com/umer936/HoloCubic-AIO-Enhanced/blob/main/AIO_Firmware_PIO/partitions-no-ota.csv) is single-slot; an older [release-binary note](https://github.com/umer936/HoloCubic-AIO-Enhanced/blob/main/dist/README.md) describes a different layout. Use the desktop tool and the instructions for your exact release for first installation and recovery. No release binaries are downloaded automatically.
+
+For example, the upstream v3.5.0 release's checksum-verified `partitions.bin` describes a `0x300000` app slot and SPIFFS at `0x310000`, while that release's firmware source specifies a `0x3D0000` app slot and SPIFFS at `0x3E0000`. Do not use that binary as a matching first-install partition table without resolving the discrepancy.
 
 ## Scope and limitations
 

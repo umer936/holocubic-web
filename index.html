@@ -20,11 +20,13 @@
         <div class="grid">
           <section class="card">
             <div class="section-head"><div><span class="step">01 / FIRMWARE</span><h2>Update your device</h2></div><span class="badge">ESP32</span></div>
-            <p>Update an existing HoloCubic AIO installation using its matching release firmware. This does not install a bootloader or partition table.</p>
+            <p>Inspect your device or update an existing HoloCubic AIO installation using its matching release firmware. This does not install a bootloader or partition table.</p>
             <div class="warning"><strong>Before you flash</strong><br>This is for updating an existing compatible AIO installation, not converting other firmware. Back up your data, check the firmware is intended for your device and existing partition layout, and keep it connected throughout. Flashing overwrites the application and may leave the device unbootable if interrupted.</div>
+            <button id="inspect">Inspect device layout</button>
+            <p class="hint">Inspection resets the device and reads its partition table; it does not write flash.</p>
             <label for="firmware">Application firmware (.bin)</label>
             <input id="firmware" type="file" accept=".bin,application/octet-stream">
-            <p class="hint">Application image only, written at 0x10000. Maximum 0x3D0000 bytes for the current upstream layout.</p>
+            <p class="hint">Application image only, written at 0x10000. The device must have the current AIO partition layout.</p>
             <label class="check"><input id="confirm" type="checkbox"> I checked that this firmware matches my device and partition layout.</label>
             <button id="flash" class="primary" disabled>Choose device &amp; flash</button>
             <progress id="progress" max="100" value="0" aria-label="Flash progress"></progress>
