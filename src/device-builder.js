@@ -185,6 +185,7 @@ $("#editor-add-image").addEventListener("change", async (event) => {
       attachLayer(layer);
       selectLayer(layer);
     }
+    setTiltPreview(false);
     $("#editor-status").textContent = "Images added. Drag or select an image to edit it.";
   } catch (error) {
     $("#editor-status").textContent = `Could not add image: ${error.message}`;
@@ -388,7 +389,7 @@ $("#editor-apply-effect").addEventListener("click", () => {
   context.putImageData(firstFrame, 0, 0);
   $("#device-background").value = "";
   $("#editor-background").value = "";
-  updateBackgroundPreview();
+  setTiltPreview(false);
   $("#editor-status").textContent = "Animation ready. Install to send it to the device.";
   status.textContent = "Animation ready.";
 });
@@ -460,6 +461,7 @@ async function chooseBackground(event) {
       ? await loadVideoBackground(file, current)
       : await loadBackground(file, current);
     if (loaded) {
+      setTiltPreview(false);
       status.textContent = animation.length ? "Video background ready." : "Background ready.";
       $("#editor-status").textContent = status.textContent;
     }
