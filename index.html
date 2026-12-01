@@ -1,0 +1,55 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="theme-color" content="#101829">
+    <title>HoloCubic Web</title>
+  </head>
+  <body>
+    <div id="app">
+      <header class="hero">
+        <div class="wrap">
+          <div class="eyebrow">HOLOCUBIC AIO <span> / </span> BROWSER TOOL</div>
+          <h1>Your HoloCubic,<br><em>within reach.</em></h1>
+          <p>Update firmware, see serial output, and control your device from one place.</p>
+        </div>
+      </header>
+      <main class="wrap">
+        <div id="compatibility" class="notice" role="status"></div>
+        <div class="grid">
+          <section class="card">
+            <div class="section-head"><div><span class="step">01 / FIRMWARE</span><h2>Update your device</h2></div><span class="badge">ESP32</span></div>
+            <p>Update an existing HoloCubic AIO installation using its matching release firmware. This does not install a bootloader or partition table.</p>
+            <div class="warning"><strong>Before you flash</strong><br>Back up your data, check the firmware is intended for your device and existing partition layout, and keep it connected throughout. Flashing overwrites the application and may leave the device unbootable if interrupted.</div>
+            <label for="firmware">Application firmware (.bin)</label>
+            <input id="firmware" type="file" accept=".bin,application/octet-stream">
+            <p class="hint">Application image only, written at 0x10000. Maximum 0x3D0000 bytes for the current upstream layout.</p>
+            <label class="check"><input id="confirm" type="checkbox"> I checked that this firmware matches my device and partition layout.</label>
+            <button id="flash" class="primary" disabled>Choose device &amp; flash</button>
+            <progress id="progress" max="100" value="0" aria-label="Flash progress"></progress>
+            <div id="flash-status" class="hint" role="status" aria-live="polite">Ready when you are.</div>
+          </section>
+          <section class="card">
+            <div class="section-head"><div><span class="step">02 / SERIAL</span><h2>Connect &amp; control</h2></div><span id="connection" class="badge">DISCONNECTED</span></div>
+            <p>Open the serial console at the firmware's default 115200 baud. Close it before flashing.</p>
+            <div class="actions"><button id="connect" class="primary">Connect serial</button><button id="disconnect" disabled>Disconnect</button><button id="clear">Clear log</button></div>
+            <pre id="log" aria-label="Serial console" tabindex="0"></pre>
+            <form id="send-form" class="send"><label class="sr-only" for="send-text">Serial text</label><input id="send-text" placeholder="Send text to serial" disabled><button id="send" disabled>Send</button></form>
+            <p class="hint">Text is sent as UTF-8 with a newline. Remote buttons send the AIO firmware's two-byte commands.</p>
+            <div class="remote" aria-label="Remote controls">
+              <button data-command="~U" disabled>Up</button>
+              <button data-command="~L" disabled>Left</button>
+              <button data-command="~F" disabled>OK</button>
+              <button data-command="~R" disabled>Right</button>
+              <button data-command="~H" disabled>Home</button>
+            </div>
+          </section>
+        </div>
+        <section class="footer-card"><h2>More ways to manage your device</h2><p>Use your device's existing web interface for settings. File management and media conversion are not available here yet; use the <a href="https://github.com/umer936/HoloCubic-AIO-Enhanced" target="_blank" rel="noopener noreferrer">desktop AIO Tool</a> for those features and for recovery or first-time setup.</p></section>
+        <footer>Built for HoloCubic AIO &middot; Files stay in your browser</footer>
+      </main>
+    </div>
+    <script type="module" src="/src/main.js"></script>
+  </body>
+</html>
