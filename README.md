@@ -2,6 +2,8 @@
 
 A browser-first companion for [Fiberpunk HoloClock](https://github.com/fiberpunk1/HoloClock) and [HoloCubic AIO Enhanced](https://github.com/umer936/HoloCubic-AIO-Enhanced): inspect a device, update compatible images, build HoloClock animation images, and use a serial console.
 
+The hosted site is published with GitHub Pages; no desktop app is required to use it. Firmware compilation for the experimental ESPHome studio still requires ESPHome separately.
+
 ## Run locally
 
 Install Node.js 20.19+ or 22.12+, then run:
