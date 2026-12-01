@@ -18,15 +18,10 @@
       <main class="wrap">
         <div id="compatibility" class="notice" role="status"></div>
         <section class="footer-card">
-          <span class="step">START HERE / HOLOCUBIC WEB FIRMWARE</span>
+          <span class="step">START HERE</span>
           <h2>Make your clock</h2>
-          <p>Use this section to create your display and install the HoloCubic Web firmware on your HoloClock device. The other tools below are optional and are not steps in this setup.</p>
-          <ol class="setup-steps">
-            <li>Customize the image, clock, and tilt below. The defaults work without an image.</li>
-            <li>Optionally add Wi-Fi to keep time after power loss, or leave it blank.</li>
-            <li>Confirm the replacement, then choose your device and install. No firmware file or other tool is needed.</li>
-          </ol>
-          <div class="warning"><strong>Experimental replacement firmware.</strong> Installing HoloCubic Web firmware replaces the existing application and all animations. It requires the original ESP32 HoloClock partition layout; a layout match does not prove device compatibility. Keep recovery copies of your existing application and animations.</div>
+          <p>Choose an image and clock options, then install. Everything else is optional.</p>
+          <div class="warning"><strong>Before installing:</strong> This experimental firmware replaces the device's current application and animations. Back them up first. It requires a compatible ESP32 HoloClock; the partition check alone cannot prove compatibility.</div>
           <h3>1. Customize your display</h3>
           <div class="studio-layout">
             <div>
@@ -41,26 +36,31 @@
               <label class="check"><input id="device-clock-format" type="checkbox" checked> 24-hour time</label>
               <label class="check"><input id="device-clock-seconds" type="checkbox"> Show seconds</label>
               <label class="check"><input id="device-clock-ampm" type="checkbox"> Show AM/PM (12-hour time only)</label>
-              <div class="studio-position">
-                <label for="device-x">Clock X <input id="device-x" type="number" min="0" max="120" value="16"></label>
-                <label for="device-y">Clock Y <input id="device-y" type="number" min="0" max="208" value="16"></label>
-              </div>
               <label class="check"><input id="device-tilt-enabled" type="checkbox" checked> Enable tilt switching</label>
-              <label class="check"><input id="device-tilt-invert" type="checkbox"> Reverse tilt directions</label>
-              <label for="device-threshold">Tilt threshold (lower is more sensitive)</label>
-              <input id="device-threshold" type="number" min="2000" max="12000" step="500" value="4000">
               <p class="hint">Tilt switches between the image alone and the image with the clock. Turn it off to always show the clock.</p>
-              <h3>2. Time and Wi-Fi</h3>
-              <label for="device-offset">UTC offset in minutes</label>
-              <input id="device-offset" type="number" min="-720" max="840" step="1">
-              <p class="hint">Pre-filled from this computer. The offset is fixed; update it and reinstall when daylight saving time changes. Time is set during installation. Without Wi-Fi, use the optional serial console below to set it again after power loss.</p>
-              <label for="device-ssid">Wi-Fi network (optional)</label>
-              <input id="device-ssid" type="text" autocomplete="off">
-              <label for="device-password">Wi-Fi password</label>
-              <input id="device-password" type="password" autocomplete="off">
-              <p class="hint">Wi-Fi credentials stay on this computer and are stored unencrypted on the device. They are never included in settings exports.</p>
+              <details class="optional-details">
+                <summary>More clock and tilt settings</summary>
+                <div class="studio-position">
+                  <label for="device-x">Clock X <input id="device-x" type="number" min="0" max="120" value="16"></label>
+                  <label for="device-y">Clock Y <input id="device-y" type="number" min="0" max="208" value="16"></label>
+                </div>
+                <label class="check"><input id="device-tilt-invert" type="checkbox"> Reverse tilt directions</label>
+                <label for="device-threshold">Tilt threshold (lower is more sensitive)</label>
+                <input id="device-threshold" type="number" min="2000" max="12000" step="500" value="4000">
+                <label for="device-offset">UTC offset in minutes</label>
+                <input id="device-offset" type="number" min="-720" max="840" step="1">
+                <p class="hint">Set from this computer. The offset is fixed; update it and reinstall when daylight saving time changes.</p>
+              </details>
             </div>
           </div>
+          <details class="optional-details">
+            <summary>Wi-Fi (optional)</summary>
+            <p class="hint">Wi-Fi keeps the clock in sync after power loss. Without Wi-Fi, use the serial console under Advanced tools to set the time again. Credentials are stored unencrypted on the device and are not included in settings exports.</p>
+            <label for="device-ssid">Wi-Fi network</label>
+            <input id="device-ssid" type="text" autocomplete="off">
+            <label for="device-password">Wi-Fi password</label>
+            <input id="device-password" type="password" autocomplete="off">
+          </details>
           <details class="optional-details">
             <summary>Save or load settings (optional)</summary>
             <p class="hint">Export a JSON backup to reuse your layout later, or import a previous export. This does not install anything.</p>
@@ -70,8 +70,8 @@
             <input id="device-import" type="file" accept=".json,application/json">
             </div>
           </details>
-          <h3>3. Install on your HoloClock</h3>
-          <p>Plug it in, close any serial connection below, then choose <strong>USB-SERIAL CH340</strong> in the browser picker. Each installation applies the settings above and replaces the current display.</p>
+          <h3>2. Install on your HoloClock</h3>
+          <p>Plug it in and choose <strong>USB-SERIAL CH340</strong> when prompted. No firmware file is needed.</p>
           <details class="optional-details">
             <summary>Can't find your device?</summary>
             <p class="hint">The browser does not show COM names to this page. If your adapter is not CH340, turn off the filter below.</p>
@@ -82,8 +82,9 @@
           <progress id="device-progress" max="100" value="0" aria-label="Installation progress"></progress>
           <p id="device-status" class="hint" role="status" aria-live="polite"></p>
         </section>
-        <h2 class="optional-heading">Other tools <small>Optional</small></h2>
-        <p>These are separate workflows. You do not need them to make or install your display above.</p>
+        <details class="optional-heading advanced-tools">
+        <summary>Advanced tools (optional)</summary>
+        <p>These are separate workflows. You do not need them to install your display above.</p>
         <details class="optional-details">
           <summary>What do these names mean?</summary>
           <p><strong>HoloClock</strong> is the device and the name of its original Fiberpunk firmware. <strong>HoloCubic Web</strong> is this website and the experimental firmware it installs. <strong>HoloCubic AIO</strong> is a separate firmware project; its tools are only for devices using that firmware. <strong>ESPHome</strong> is another separate firmware platform for connecting devices to Home Assistant.</p>
@@ -112,12 +113,13 @@
             <div class="warning"><strong>Before you flash</strong><br>Only update an existing compatible installation, not convert between firmwares. Back up data and check the file matches the device. SPIFFS updates replace all animations; application updates can prevent booting if interrupted.</div>
             <button id="inspect">Inspect device layout</button>
             <p class="hint">Inspection resets the device and reads its partition table; it does not write flash.</p>
-            <label for="target">What are you updating?</label>
+            <label for="target">What kind of file do you have?</label>
             <select id="target">
-              <option value="clock-app">Stock HoloClock firmware application</option>
-              <option value="clock-spiffs">Stock HoloClock animation storage (SPIFFS)</option>
-              <option value="aio-app">HoloCubic AIO firmware application</option>
+              <option value="clock-app">Original HoloClock software (.bin)</option>
+              <option value="clock-spiffs">Original HoloClock animations (.bin)</option>
+              <option value="aio-app">HoloCubic AIO software (.bin)</option>
             </select>
+            <p class="hint">Only use this if you already have a compatible .bin file. The installer above does not need one.</p>
             <label for="firmware">Image file (.bin)</label>
             <input id="firmware" type="file" accept=".bin,application/octet-stream">
             <p class="hint">Select a matching image from the manufacturer. Extract .bin files from ZIP archives first.</p>
@@ -166,6 +168,7 @@
           <p class="hint">Requires Home Assistant and ESPHome to build, install, pair, and supply entity values. Prayer, flight, calendar, and notification data need corresponding Home Assistant entities. No secrets are included in the export.</p>
         </details>
         <section class="footer-card"><h2>Other projects</h2><p>Some stock firmware versions have their own settings interface; HoloCubic Web firmware does not. File management and first-time setup are not available here yet. <a href="https://github.com/fiberpunk1/HoloClock" target="_blank" rel="noopener noreferrer">Stock HoloClock firmware and themes</a> &middot; <a href="https://github.com/umer936/HoloCubic-AIO-Enhanced" target="_blank" rel="noopener noreferrer">HoloCubic AIO project</a></p></section>
+        </details>
         <footer>Built for HoloCubic &middot; Files stay in your browser</footer>
       </main>
     </div>

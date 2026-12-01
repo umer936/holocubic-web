@@ -4,6 +4,7 @@ import { APP_ADDRESS, CLOCK_SPIFFS_ADDRESS, CLOCK_SPIFFS_SIZE, PARTITION_ADDRESS
 import { makeClockSpiffs } from "./spiffs.js";
 import { mediaToMjpeg } from "./media.js";
 import { makeDeviceImage } from "./device-builder.js";
+import { fetchPrebuiltFirmware } from "./prebuilt.js";
 import "./style.css";
 import "./studio.css";
 import "./studio.js";
@@ -311,17 +312,13 @@ $("#device-install").addEventListener("click", async () => {
     installProgress.value = 0;
     const image = makeDeviceImage();
     const base = `${import.meta.env.BASE_URL}firmware/`;
-    const revision = import.meta.env.VITE_FIRMWARE_REVISION;
-    const suffix = revision ? `?v=${encodeURIComponent(revision)}` : "";
-    const [binaryResponse, hashResponse] = await Promise.all([fetch(`${base}holoclock.bin${suffix}`), fetch(`${base}holoclock.sha256${suffix}`)]);
-    if (!binaryResponse.ok || !hashResponse.ok) throw new Error("Prebuilt firmware is unavailable. Use the published website after its firmware build completes.");
-    const bytes = new Uint8Array(await binaryResponse.arrayBuffer());
-    validateFirmware(bytes, 0x300000);
-    const expectedHash = (await hashResponse.text()).trim();
-    const digest = new Uint8Array(await crypto.subtle.digest("SHA-256", bytes));
-    const actualHash = [...digest].map((byte) => byte.toString(16).padStart(2, "0")).join("");
-    if (!/^[0-9a-f]{64}$/.test(expectedHash) || expectedHash !== actualHash) throw new Error("Firmware integrity check failed; nothing was written.");
-    output.textContent = "Connecting and checking the device...";
+    const { bytes, usedPublishedFallback } = await fetchPrebuiltFirmware(base, {
+      revision: import.meta.env.VITE_FIRMWARE_REVISION,
+      fallbackBase: import.meta.env.DEV ? "https://umer936.github.io/holocubic-web/firmware/" : ""
+    });
+    output.textContent = usedPublishedFallback
+      ? "Using published firmware in this local preview. Connecting and checking the device..."
+      : "Connecting and checking the device...";
     transport = new Transport(selected, true);
     loader = new ESPLoader({ transport, baudrate: 115200,
       terminal: { clean() {}, write: append, writeLine: (text) => append(`${text}\n`) } });

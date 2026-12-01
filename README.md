@@ -25,6 +25,8 @@ npm run dev
 
 Open the displayed localhost URL in a browser with Web Serial on Windows or Linux. Web Serial requires a secure context (HTTPS or localhost), browser permission, and OS permission to access the USB serial device. Linux users may need to join their distribution's serial-port access group and log in again. Close other serial tools before connecting. The optional CH340 filter makes the browser picker shorter; turn it off if your adapter is different. Browsers do not expose operating-system COM or tty names to the page.
 
+The local Vite development server uses firmware from the published site when no local prebuilt firmware is available. Local changes to firmware or settings may not be supported by that published build; use a matching local firmware build or the published site for installation.
+
 ## Firmware updates
 
 Select the firmware family and image type that matches your existing installation. HoloClock application images go at `0x10000` (maximum `0x300000` bytes); HoloClock SPIFFS images go at `0x310000` and must be exactly `0xF0000` bytes. HoloCubic AIO application images go at `0x10000` (maximum `0x3D0000` bytes). Application files are checked for an ESP32 image header; SPIFFS file size alone does not establish that its contents are valid. The device's partition table is read and verified before writing, and the selected family must match. **Inspect device layout** performs the read-only check without flashing; it resets the device. Partition layout does not prove which firmware is installed.
