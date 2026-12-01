@@ -31,6 +31,8 @@ jobs:
       - run: pip install platformio==6.1.18
       - run: pio run -d firmware
       - run: npm run build -- --base "/${GITHUB_REPOSITORY#*/}/"
+        env:
+          VITE_FIRMWARE_REVISION: ${{ github.sha }}
       - name: Include verified firmware
         run: |
           mkdir -p dist/firmware

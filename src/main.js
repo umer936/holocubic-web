@@ -311,7 +311,9 @@ $("#device-install").addEventListener("click", async () => {
     installProgress.value = 0;
     const image = makeDeviceImage();
     const base = `${import.meta.env.BASE_URL}firmware/`;
-    const [binaryResponse, hashResponse] = await Promise.all([fetch(`${base}holoclock.bin`), fetch(`${base}holoclock.sha256`)]);
+    const revision = import.meta.env.VITE_FIRMWARE_REVISION;
+    const suffix = revision ? `?v=${encodeURIComponent(revision)}` : "";
+    const [binaryResponse, hashResponse] = await Promise.all([fetch(`${base}holoclock.bin${suffix}`), fetch(`${base}holoclock.sha256${suffix}`)]);
     if (!binaryResponse.ok || !hashResponse.ok) throw new Error("Prebuilt firmware is unavailable. Use the published website after its firmware build completes.");
     const bytes = new Uint8Array(await binaryResponse.arrayBuffer());
     validateFirmware(bytes, 0x300000);
