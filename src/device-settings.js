@@ -1,11 +1,21 @@
 import { SPIFFS, createDir, createFile } from "partitions-tool-esp";
 import { CLOCK_SPIFFS_SIZE } from "./flash.js";
 
+export function clockLayout(clock) {
+  const length = 5 + (clock.showSeconds ? 3 : 0) + (!clock.format24 && clock.showAmPm ? 3 : 0);
+  const size = length * 24 <= 240 ? 4 : 3;
+  return { size, maxX: 240 - length * 6 * size };
+}
+
 export function validateSettings(value) {
   const validInt = (n, min, max) => Number.isInteger(n) && n >= min && n <= max;
+  const showSeconds = value?.clock?.showSeconds === undefined ? false : value.clock.showSeconds;
+  const showAmPm = value?.clock?.showAmPm === undefined ? false : value.clock.showAmPm;
   if (!value || value.version !== 1 || !value.clock || !value.tilt ||
       typeof value.clock.enabled !== "boolean" || typeof value.clock.format24 !== "boolean" ||
-      !validInt(value.clock.x, 0, 120) || !validInt(value.clock.y, 0, 208) ||
+      typeof showSeconds !== "boolean" || typeof showAmPm !== "boolean" ||
+      !validInt(value.clock.x, 0, clockLayout({ ...value.clock, showSeconds, showAmPm }).maxX) ||
+      !validInt(value.clock.y, 0, 208) ||
       typeof value.tilt.enabled !== "boolean" || typeof value.tilt.invert !== "boolean" ||
       !validInt(value.tilt.threshold, 2000, 12000) || !validInt(value.utcOffsetMinutes, -720, 840) ||
       !(value.background === null || (typeof value.background === "string" && value.background.length <= 1_000_000 &&
@@ -14,7 +24,7 @@ export function validateSettings(value) {
   }
   return {
     version: 1,
-    clock: { enabled: value.clock.enabled, format24: value.clock.format24, x: value.clock.x, y: value.clock.y },
+    clock: { enabled: value.clock.enabled, format24: value.clock.format24, showSeconds, showAmPm, x: value.clock.x, y: value.clock.y },
     tilt: { enabled: value.tilt.enabled, invert: value.tilt.invert, threshold: value.tilt.threshold },
     utcOffsetMinutes: value.utcOffsetMinutes,
     background: value.background

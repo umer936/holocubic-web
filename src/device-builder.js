@@ -1,5 +1,5 @@
 import { drawCover } from "./media.js";
-import { makeDeviceSpiffs, validateSettings } from "./device-settings.js";
+import { clockLayout, makeDeviceSpiffs, validateSettings } from "./device-settings.js";
 
 const $ = (selector) => document.querySelector(selector);
 const preview = $("#device-preview");
@@ -14,12 +14,29 @@ $("#device-offset").value = -new Date().getTimezoneOffset();
 
 function position(x, y) {
   const clamp = (n, max) => Math.min(max, Math.max(0, Math.round(n)));
-  $("#device-x").value = clamp(x, 120);
+  const layout = clockLayout({ format24: $("#device-clock-format").checked,
+    showSeconds: $("#device-clock-seconds").checked, showAmPm: $("#device-clock-ampm").checked });
+  $("#device-x").max = layout.maxX;
+  $("#device-x").value = clamp(x, layout.maxX);
   $("#device-y").value = clamp(y, 208);
   clock.style.left = `${Number($("#device-x").value) / 240 * 100}%`;
   clock.style.top = `${Number($("#device-y").value) / 240 * 100}%`;
 }
+function updateClockPreview() {
+  const format24 = $("#device-clock-format").checked;
+  const seconds = $("#device-clock-seconds").checked;
+  const ampm = $("#device-clock-ampm").checked;
+  $("#device-clock-ampm").disabled = format24;
+  const layout = clockLayout({ format24, showSeconds: seconds, showAmPm: ampm });
+  clock.textContent = `12:34${seconds ? ":56" : ""}${!format24 && ampm ? " PM" : ""}`;
+  clock.style.fontSize = `${layout.size * 8 / 240 * 100}cqw`;
+  position(Number($("#device-x").value), Number($("#device-y").value));
+}
 position(16, 16);
+updateClockPreview();
+for (const id of ["#device-clock-format", "#device-clock-seconds", "#device-clock-ampm"]) {
+  $(id).addEventListener("change", updateClockPreview);
+}
 for (const id of ["#device-x", "#device-y"]) {
   $(id).addEventListener("change", () => {
     const x = Number($("#device-x").value), y = Number($("#device-y").value);
@@ -87,6 +104,7 @@ function readSettings() {
   return validateSettings({
     version: 1,
     clock: { enabled: $("#device-clock-enabled").checked, format24: $("#device-clock-format").checked,
+      showSeconds: $("#device-clock-seconds").checked, showAmPm: $("#device-clock-ampm").checked,
       x: Number($("#device-x").value), y: Number($("#device-y").value) },
     tilt: { enabled: $("#device-tilt-enabled").checked, invert: $("#device-tilt-invert").checked,
       threshold: Number($("#device-threshold").value) },
@@ -132,11 +150,14 @@ $("#device-import").addEventListener("change", async (event) => {
     $("#device-clock-enabled").checked = data.clock.enabled;
     clock.hidden = !data.clock.enabled;
     $("#device-clock-format").checked = data.clock.format24;
+    $("#device-clock-seconds").checked = data.clock.showSeconds;
+    $("#device-clock-ampm").checked = data.clock.showAmPm;
     $("#device-tilt-enabled").checked = data.tilt.enabled;
     $("#device-tilt-invert").checked = data.tilt.invert;
     $("#device-threshold").value = data.tilt.threshold;
     $("#device-offset").value = data.utcOffsetMinutes;
     position(data.clock.x, data.clock.y);
+    updateClockPreview();
     status.textContent = "Settings imported. Wi-Fi credentials were not changed.";
   } catch (error) {
     if (current === selection) status.textContent = `Could not import settings: ${error.message}`;

@@ -12,29 +12,35 @@
         <div class="wrap">
           <div class="eyebrow">HOLOCUBIC <span> / </span> BROWSER TOOL</div>
           <h1>Your HoloCubic,<br><em>within reach.</em></h1>
-          <p>Update firmware, see serial output, and control your device from one place.</p>
+          <p>Make a personalized HoloClock display and install it from your browser.</p>
         </div>
       </header>
       <main class="wrap">
         <div id="compatibility" class="notice" role="status"></div>
-        <div class="notice"><strong>Finding your port:</strong> In the browser picker, look for <strong>USB-SERIAL CH340</strong>. On Windows, its COM number may change. The browser does not share COM names with this page. If it is missing, uncheck the CH340 filter below.</div>
-        <label class="check"><input id="ch340-only" type="checkbox" checked> Show only CH340 USB serial adapters in the device picker</label>
         <section class="footer-card">
-          <span class="step">HOLOCLOCK WEB / DEVICE BUILDER</span>
+          <span class="step">START HERE / HOLOCLOCK WEB</span>
           <h2>Make your clock</h2>
-          <p>Choose an image and position the clock. Tilt left for image-only and right for the clock; reverse the directions if needed.</p>
+          <p>Use this section to create and install your display. The other tools below are optional and are not steps in this setup.</p>
+          <ol class="setup-steps">
+            <li>Customize the image, clock, and tilt below. The defaults work without an image.</li>
+            <li>Optionally add Wi-Fi to keep time after power loss, or leave it blank.</li>
+            <li>Confirm the replacement, then choose your device and install. No firmware file or other tool is needed.</li>
+          </ol>
           <div class="warning"><strong>Experimental replacement firmware.</strong> Installing replaces the stock application and all animations. This is only for the original ESP32 HoloClock partition layout; display and tilt behavior may need adjustment. Keep a recovery copy of your stock firmware.</div>
+          <h3>1. Customize your display</h3>
           <div class="studio-layout">
             <div>
               <div id="device-preview" class="studio-preview" aria-label="Device display preview"><button type="button" id="device-clock-preview" class="preview-widget device-preview-clock" aria-label="Clock position: drag or use arrow keys">12:34</button></div>
               <p class="hint">Drag the clock or use arrow keys. This is an approximate preview.</p>
-              <label for="device-background">Background image</label>
+              <label for="device-background">Background image (optional; blank is black)</label>
               <input id="device-background" type="file" accept="image/*">
               <button id="device-clear-background" type="button">Remove image</button>
             </div>
             <div>
               <label class="check"><input id="device-clock-enabled" type="checkbox" checked> Show clock</label>
               <label class="check"><input id="device-clock-format" type="checkbox" checked> 24-hour time</label>
+              <label class="check"><input id="device-clock-seconds" type="checkbox"> Show seconds</label>
+              <label class="check"><input id="device-clock-ampm" type="checkbox"> Show AM/PM (12-hour time only)</label>
               <div class="studio-position">
                 <label for="device-x">Clock X <input id="device-x" type="number" min="0" max="120" value="16"></label>
                 <label for="device-y">Clock Y <input id="device-y" type="number" min="0" max="208" value="16"></label>
@@ -43,9 +49,11 @@
               <label class="check"><input id="device-tilt-invert" type="checkbox"> Reverse tilt directions</label>
               <label for="device-threshold">Tilt threshold (lower is more sensitive)</label>
               <input id="device-threshold" type="number" min="2000" max="12000" step="500" value="4000">
+              <p class="hint">Tilt switches between the image alone and the image with the clock. Turn it off to always show the clock.</p>
+              <h3>2. Time and Wi-Fi</h3>
               <label for="device-offset">UTC offset in minutes</label>
               <input id="device-offset" type="number" min="-720" max="840" step="1">
-              <p class="hint">The offset is fixed; update it when daylight saving time changes. The clock is set from this computer during installation. Optional Wi-Fi keeps time synchronized after power loss.</p>
+              <p class="hint">Pre-filled from this computer. The offset is fixed; update it and reinstall when daylight saving time changes. Time is set during installation. Without Wi-Fi, use the optional serial console below to set it again after power loss.</p>
               <label for="device-ssid">Wi-Fi network (optional)</label>
               <input id="device-ssid" type="text" autocomplete="off">
               <label for="device-password">Wi-Fi password</label>
@@ -53,19 +61,49 @@
               <p class="hint">Wi-Fi credentials stay on this computer and are stored unencrypted on the device. They are never included in settings exports.</p>
             </div>
           </div>
-          <div class="actions">
+          <details class="optional-details">
+            <summary>Save or load settings (optional)</summary>
+            <p class="hint">Export a JSON backup to reuse your layout later, or import a previous export. This does not install anything.</p>
+            <div class="actions">
             <button type="button" id="device-export">Export settings JSON</button>
             <label for="device-import">Import settings JSON</label>
             <input id="device-import" type="file" accept=".json,application/json">
-          </div>
+            </div>
+          </details>
+          <h3>3. Install on your HoloClock</h3>
+          <p>Plug it in, close any serial connection below, then choose <strong>USB-SERIAL CH340</strong> in the browser picker. Each installation applies the settings above and replaces the current display.</p>
+          <details class="optional-details">
+            <summary>Can't find your device?</summary>
+            <p class="hint">The browser does not show COM names to this page. If your adapter is not CH340, turn off the filter below.</p>
+            <label class="check"><input id="ch340-only" type="checkbox" checked> Show only CH340 USB serial adapters in the device picker</label>
+          </details>
           <label class="check"><input id="device-confirm" type="checkbox"> I understand that this replaces the stock application and all animations on a compatible HoloClock.</label>
           <button type="button" id="device-install" class="primary" disabled>Choose device &amp; install</button>
           <progress id="device-progress" max="100" value="0" aria-label="Installation progress"></progress>
           <p id="device-status" class="hint" role="status" aria-live="polite"></p>
         </section>
-        <div class="grid">
-          <section class="card">
-            <div class="section-head"><div><span class="step">01 / FIRMWARE</span><h2>Update your device</h2></div><span class="badge">ESP32</span></div>
+        <h2 class="optional-heading">Other tools <small>Optional</small></h2>
+        <p>These are separate workflows. You do not need them to make or install your HoloClock Web display above.</p>
+        <details class="footer-card optional-tool">
+          <summary>Serial console &amp; set time</summary>
+          <div class="section-head"><div><span class="step">OPTIONAL / SERIAL</span><h2>Connect &amp; control</h2></div><span id="connection" class="badge">DISCONNECTED</span></div>
+          <p>Use this to set the HoloClock Web clock after power loss if you did not set up Wi-Fi, or to inspect serial output.</p>
+          <div class="actions"><button id="connect" class="primary">Connect serial</button><button id="disconnect" disabled>Disconnect</button><button id="sync-time" disabled>Set HoloClock Web time</button><button id="clear">Clear log</button></div>
+          <pre id="log" aria-label="Serial console" tabindex="0"></pre>
+          <form id="send-form" class="send"><label class="sr-only" for="send-text">Serial text</label><input id="send-text" placeholder="Send text to serial" disabled><button id="send" disabled>Send</button></form>
+          <p class="hint">Set time sends this computer's current time to HoloClock Web firmware; look for TIME OK in the log. Text is sent as UTF-8 with a newline. Remote buttons are for AIO firmware, not stock HoloClock. The device may print Wi-Fi credentials in its log; do not share logs without reviewing them. Disconnect before installing.</p>
+          <div class="remote" aria-label="Remote controls">
+            <button data-command="~U" disabled>Up</button>
+            <button data-command="~D" disabled>Down</button>
+            <button data-command="~L" disabled>Left</button>
+            <button data-command="~F" disabled>OK</button>
+            <button data-command="~R" disabled>Right</button>
+            <button data-command="~H" disabled>Home</button>
+          </div>
+        </details>
+        <details class="footer-card optional-tool">
+            <summary>Manually flash a firmware or animation file</summary>
+            <div class="section-head"><div><span class="step">OPTIONAL / MANUAL FLASH</span><h2>Update an existing installation</h2></div><span class="badge">ESP32</span></div>
             <p>Inspect your device or update an existing HoloClock or AIO installation. This does not install a bootloader or partition table.</p>
             <div class="warning"><strong>Before you flash</strong><br>Only update an existing compatible installation, not convert between firmwares. Back up data and check the file matches the device. SPIFFS updates replace all animations; application updates can prevent booting if interrupted.</div>
             <button id="inspect">Inspect device layout</button>
@@ -83,28 +121,12 @@
             <button id="flash" class="primary" disabled>Choose device &amp; write image</button>
             <progress id="progress" max="100" value="0" aria-label="Flash progress"></progress>
             <div id="flash-status" class="hint" role="status" aria-live="polite">Ready when you are.</div>
-          </section>
-          <section class="card">
-            <div class="section-head"><div><span class="step">02 / SERIAL</span><h2>Connect &amp; control</h2></div><span id="connection" class="badge">DISCONNECTED</span></div>
-            <p>Open the serial console at the firmware's default 115200 baud. Close it before flashing.</p>
-            <div class="actions"><button id="connect" class="primary">Connect serial</button><button id="disconnect" disabled>Disconnect</button><button id="sync-time" disabled>Set HoloClock Web time</button><button id="clear">Clear log</button></div>
-            <pre id="log" aria-label="Serial console" tabindex="0"></pre>
-            <form id="send-form" class="send"><label class="sr-only" for="send-text">Serial text</label><input id="send-text" placeholder="Send text to serial" disabled><button id="send" disabled>Send</button></form>
-            <p class="hint">Set time sends this computer's current time to HoloClock Web firmware; look for TIME OK in the log. Text is sent as UTF-8 with a newline. Remote buttons are for AIO firmware, not stock HoloClock. The device may print Wi-Fi credentials in its log; do not share logs without reviewing them.</p>
-            <div class="remote" aria-label="Remote controls">
-              <button data-command="~U" disabled>Up</button>
-              <button data-command="~D" disabled>Down</button>
-              <button data-command="~L" disabled>Left</button>
-              <button data-command="~F" disabled>OK</button>
-              <button data-command="~R" disabled>Right</button>
-              <button data-command="~H" disabled>Home</button>
-            </div>
-          </section>
-        </div>
-        <section class="footer-card">
-          <span class="step">03 / ANIMATIONS</span>
+        </details>
+        <details class="footer-card optional-tool">
+          <summary>Create an animation for stock HoloClock firmware</summary>
+          <span class="step">OPTIONAL / STOCK ANIMATIONS</span>
           <h2>Build a HoloClock animation image</h2>
-          <p>Choose one image or video, or one or more MJPEG files. Conversion happens locally and crops to the 240 × 240 display. Writing the image replaces existing animations.</p>
+          <p>For stock HoloClock firmware, not the HoloClock Web display above. Choose an image or video, or MJPEG files. Conversion happens locally and crops to 240 × 240. Writing the image replaces existing animations and HoloClock Web settings.</p>
           <label for="animations">Image, video, or MJPEG animations</label>
           <input id="animations" type="file" accept="image/*,video/*,.mjpeg" multiple>
           <div class="media-options">
@@ -115,9 +137,10 @@
           <p class="hint">Videos use their first seconds and must be supported by your browser. Animated images use their first frame. Sampling rate is not playback speed; stock firmware plays frames as fast as it can.</p>
           <button id="build-spiffs">Build &amp; download SPIFFS image</button>
           <p id="build-status" class="hint" role="status" aria-live="polite"></p>
-        </section>
-        <section class="footer-card">
-          <span class="step">04 / LIVE DISPLAY STUDIO</span>
+        </details>
+        <details class="footer-card optional-tool">
+          <summary>Export an experimental Home Assistant display</summary>
+          <span class="step">OPTIONAL / LIVE DISPLAY STUDIO</span>
           <h2>Design a Home Assistant display</h2>
           <p>Drag widgets on the preview or adjust their coordinates. Connect each live widget to a Home Assistant entity or attribute. Preview values are examples, not live data.</p>
           <div class="warning"><strong>Separate firmware required.</strong> ESPHome replaces the stock HoloClock firmware and features. This experimental export is not a firmware binary and has not been tested on the device. Build and install it separately with ESPHome; this page's updater cannot convert firmware.</div>
@@ -136,7 +159,7 @@
           <button id="studio-export" class="primary">Download ESPHome configuration</button>
           <p id="studio-status" class="hint" role="status" aria-live="polite"></p>
           <p class="hint">Requires Home Assistant and ESPHome to build, install, pair, and supply entity values. Prayer, flight, calendar, and notification data need corresponding Home Assistant entities. No secrets are included in the export.</p>
-        </section>
+        </details>
         <section class="footer-card"><h2>More ways to manage your device</h2><p>Use your device's existing web interface for settings. File management and first-time setup are not available here yet. <a href="https://github.com/fiberpunk1/HoloClock" target="_blank" rel="noopener noreferrer">HoloClock firmware and themes</a> &middot; <a href="https://github.com/umer936/HoloCubic-AIO-Enhanced" target="_blank" rel="noopener noreferrer">AIO desktop tool</a></p></section>
         <footer>Built for HoloCubic &middot; Files stay in your browser</footer>
       </main>

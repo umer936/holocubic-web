@@ -9,4 +9,5 @@
 .device-preview-clock{font:16.667cqw/1 monospace}
 .footer-card input[type=number],.footer-card input[type=password]{background:#0b1422;color:#dbe8f6;border:1px solid #34485c;border-radius:8px;padding:8px;font:inherit}
 .studio-widget{padding:10px 0;border-bottom:1px solid #34485c}.studio-widget .check{margin:0}.studio-widget label:not(.check){margin:8px 0 0;font-size:.75rem}.studio-widget input[type=text]{margin-top:5px;padding:8px}.studio-position{display:flex;gap:10px}.studio-position label{width:85px}
+.setup-steps{color:#c3d1df;font-size:.9rem;line-height:1.6;padding-left:22px}.setup-steps li{margin:7px 0}.optional-details{margin-top:20px}.optional-details summary,.optional-tool summary{cursor:pointer;color:#dfe9f6;font-weight:700}.optional-tool[open] summary{margin-bottom:20px}.optional-heading{margin-top:40px}.optional-heading small{font-size:.75rem;color:#91a5ba}
 @media(max-width:760px){.studio-layout{grid-template-columns:1fr}.studio-preview{max-width:300px}}

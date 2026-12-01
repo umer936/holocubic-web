@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { SPIFFS } from "partitions-tool-esp";
-import { makeDeviceSpiffs, validateSettings } from "../src/device-settings.js";
+import { clockLayout, makeDeviceSpiffs, validateSettings } from "../src/device-settings.js";
 
 const settings = {
   version: 1, clock: { enabled: true, format24: false, x: 30, y: 40 },
@@ -26,10 +26,25 @@ test("packs the settings and 240×240 RGB565 image for the device", () => {
 });
 
 test("rejects invalid imports and keeps Wi-Fi out of exported settings", () => {
-  assert.deepEqual(validateSettings({ ...settings, wifi: { password: "private" } }), settings);
+  assert.deepEqual(validateSettings({ ...settings, wifi: { password: "private" } }), {
+    ...settings, clock: { ...settings.clock, showSeconds: false, showAmPm: false }
+  });
   assert.throws(() => validateSettings({ ...settings, version: 2 }), /Invalid settings/);
   assert.throws(() => validateSettings({ ...settings, clock: { ...settings.clock, x: 121 } }), /Invalid settings/);
   assert.throws(() => validateSettings({ ...settings, background: "https://example.com/image.png" }), /Invalid settings/);
   assert.throws(() => makeDeviceSpiffs(settings, null, { ssid: "", password: "" }), /decoded/);
   assert.throws(() => makeDeviceSpiffs({ ...settings, background: null }, null, { ssid: "test", password: "short" }), /Wi-Fi/);
+});
+
+test("supports seconds and AM/PM while keeping the clock within the display", () => {
+  const clock = { ...settings.clock, showSeconds: true, showAmPm: true };
+  assert.deepEqual(clockLayout(clock), { size: 3, maxX: 42 });
+  assert.deepEqual(validateSettings({ ...settings, clock }).clock, clock);
+  assert.throws(() => validateSettings({ ...settings, clock: { ...clock, x: 43 } }), /Invalid settings/);
+  assert.throws(() => validateSettings({ ...settings, clock: { ...clock, showSeconds: null } }), /Invalid settings/);
+  const image = makeDeviceSpiffs({ ...settings, clock, background: null }, null, { ssid: "", password: "" });
+  const parsed = SPIFFS.parse(image, { pageSize: 256, objNameLen: 32, metaLen: 4 });
+  const config = JSON.parse(new TextDecoder().decode(parsed.files.find(file => file.path === "/settings.json").content));
+  assert.deepEqual(config.clock, clock);
+  assert.deepEqual(clockLayout({ ...clock, format24: true }), { size: 4, maxX: 48 });
 });

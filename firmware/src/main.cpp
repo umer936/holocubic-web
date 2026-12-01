@@ -12,9 +12,10 @@ constexpr int imuAddress = 0x68;
 Adafruit_ST7789 display(-1, 2, 4);
 int clockX = 16, clockY = 16, threshold = 4000, utcOffset = 0;
 bool clockEnabled = true, tiltEnabled = true, invertTilt = false, use24Hour = true;
+bool showSeconds = false, showAmPm = false;
 bool showClock = true, imuReady = false, redraw = true;
 bool settingsReady = false;
-int previousMinute = -1;
+time_t previousTick = -1;
 unsigned long lastImuPoll = 0;
 String serialLine;
 
@@ -55,25 +56,34 @@ void drawBackground() {
     for (int x = 0; x < screenSize; ++x) pixels[x] = (bytes[x * 2] << 8) | bytes[x * 2 + 1];
     display.drawRGBBitmap(0, y, pixels, screenSize, 1);
   }
-  Serial.println("BACKGROUND OK");
+  static bool reported = false;
+  if (!reported) { Serial.println("BACKGROUND OK"); reported = true; }
 }
 
 void drawScreen() {
   drawBackground();
   if (clockEnabled && showClock) {
     const time_t local = time(nullptr) + utcOffset * 60;
-    char text[8] = "--:--";
+    char text[16];
+    const bool amPm = !use24Hour && showAmPm;
+    const char *format = use24Hour
+      ? (showSeconds ? "%H:%M:%S" : "%H:%M")
+      : (showSeconds ? (amPm ? "%I:%M:%S %p" : "%I:%M:%S") : (amPm ? "%I:%M %p" : "%I:%M"));
+    snprintf(text, sizeof(text), "%s%s%s", "--:--", showSeconds ? ":--" : "", amPm ? " --" : "");
     if (time(nullptr) >= 1609459200) {
       struct tm clockTime;
       gmtime_r(&local, &clockTime);
-      strftime(text, sizeof(text), use24Hour ? "%H:%M" : "%I:%M", &clockTime);
+      strftime(text, sizeof(text), format, &clockTime);
     }
-    display.setTextSize(4);
+    const int length = 5 + (showSeconds ? 3 : 0) + (amPm ? 3 : 0);
+    display.setTextSize(length * 24 <= screenSize ? 4 : 3);
     display.setTextColor(ST77XX_WHITE);
     display.setCursor(clockX, clockY);
     display.print(text);
   }
-  Serial.println(clockEnabled && showClock ? "DRAW clock" : "DRAW image");
+  static int lastDrawMode = -1;
+  const int drawMode = clockEnabled && showClock;
+  if (drawMode != lastDrawMode) { Serial.println(drawMode ? "DRAW clock" : "DRAW image"); lastDrawMode = drawMode; }
   redraw = false;
 }
 
@@ -133,6 +143,8 @@ void setup() {
   clockY = constrain(settings["clock"]["y"] | 16, 0, 239);
   clockEnabled = settings["clock"]["enabled"] | true;
   use24Hour = settings["clock"]["format24"] | true;
+  showSeconds = settings["clock"]["showSeconds"] | false;
+  showAmPm = settings["clock"]["showAmPm"] | false;
   tiltEnabled = settings["tilt"]["enabled"] | true;
   invertTilt = settings["tilt"]["invert"] | false;
   threshold = constrain(settings["tilt"]["threshold"] | 4000, 2000, 12000);
@@ -170,8 +182,11 @@ void loop() {
     }
   }
   const time_t now = time(nullptr);
-  const int minute = now >= 1609459200 ? (now / 60) % 60 : -1;
-  if (minute != previousMinute) { previousMinute = minute; redraw = true; }
+  const time_t tick = now >= 1609459200 ? (showSeconds ? now : now / 60) : -1;
+  if (tick != previousTick) {
+    previousTick = tick;
+    if (clockEnabled && showClock) redraw = true;
+  }
   if (redraw) drawScreen();
   delay(10);
 }
