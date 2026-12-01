@@ -28,7 +28,7 @@ test("packs the settings and 240×240 RGB565 image for the device", () => {
 
 test("rejects invalid imports and keeps Wi-Fi out of exported settings", () => {
   assert.deepEqual(validateSettings({ ...settings, wifi: { password: "private" } }), {
-    ...settings, clock: { ...settings.clock, showSeconds: false, showAmPm: false }, layers: [], animation: [],
+    ...settings, clock: { ...settings.clock, showSeconds: false, showAmPm: false }, layers: [], animation: [], tiltBackground: null,
     timer: { enabled: false, target: 0, x: 16, y: 80 }
   });
   assert.throws(() => validateSettings({ ...settings, version: 2 }), /Invalid settings/);
@@ -36,6 +36,22 @@ test("rejects invalid imports and keeps Wi-Fi out of exported settings", () => {
   assert.throws(() => validateSettings({ ...settings, background: "https://example.com/image.png" }), /Invalid settings/);
   assert.throws(() => makeDeviceSpiffs(settings, null, { ssid: "", password: "" }), /decoded/);
   assert.throws(() => makeDeviceSpiffs({ ...settings, background: null }, null, { ssid: "test", password: "short" }), /Wi-Fi/);
+});
+
+test("packs an optional tilt scene alongside four animation frames", () => {
+  const input = { ...settings, tiltBackground: settings.background, animation: Array(3).fill(settings.background) };
+  const frames = Array.from({ length: 4 }, () => new Uint8ClampedArray(240 * 240 * 4));
+  const tilt = new Uint8ClampedArray(240 * 240 * 4);
+  tilt.set([0, 0, 255, 255]);
+  const image = makeDeviceSpiffs(input, frames, { ssid: "", password: "" }, tilt);
+  const parsed = SPIFFS.parse(image, { pageSize: 256, objNameLen: 32, metaLen: 4 });
+  assert.equal(parsed.warnings.length, 0);
+  assert.deepEqual([...parsed.files.find(file => file.path === "/tilt.rgb").content.slice(0, 2)], [0, 0x1f]);
+  const config = JSON.parse(new TextDecoder().decode(parsed.files.find(file => file.path === "/settings.json").content));
+  assert.equal(config.tiltImage, true);
+  assert.equal(config.tiltBackground, undefined);
+  assert.throws(() => makeDeviceSpiffs(input, frames, { ssid: "", password: "" }), /decoded/);
+  assert.throws(() => validateSettings({ ...input, tiltBackground: "https://example.com/image.png" }), /Invalid settings/);
 });
 
 test("stores a flattened image and countdown without embedding editor images", () => {

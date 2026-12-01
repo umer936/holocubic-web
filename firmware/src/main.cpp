@@ -15,6 +15,7 @@ GFXcanvas1 timerMask(screenSize, 24);
 int clockX = 16, clockY = 16, threshold = 4000, utcOffset = 0;
 bool clockEnabled = true, tiltEnabled = true, invertTilt = false, use24Hour = true;
 bool showSeconds = false, showAmPm = false;
+bool tiltImage = false;
 bool showClock = true, imuReady = false, redraw = true;
 bool redrawText = false;
 bool timerEnabled = false;
@@ -101,9 +102,11 @@ void drawScreen(bool full) {
   if (full) { firstRow = 0; lastRow = screenSize; }
   if (firstRow < lastRow) {
     char path[24] = "/background.rgb";
-    if (animationFrame > 0) snprintf(path, sizeof(path), "/frame%d.rgb", animationFrame);
+    const bool alternate = !showClock && tiltImage;
+    if (alternate) snprintf(path, sizeof(path), "/tilt.rgb");
+    else if (animationFrame > 0) snprintf(path, sizeof(path), "/frame%d.rgb", animationFrame);
     File image = SPIFFS.open(path, "r");
-    if (!image && animationFrame > 0) Serial.println("ERROR animation frame unavailable");
+    if (!image && (alternate || animationFrame > 0)) Serial.println("ERROR scene image unavailable");
     if (image && image.size() != screenSize * screenSize * 2) {
       Serial.println("ERROR invalid background size");
       image.close();
@@ -131,9 +134,14 @@ void drawScreen(bool full) {
     static bool reported = false;
     if (image && !reported) { Serial.println("BACKGROUND OK"); reported = true; }
     static bool animationReported = false;
-    if (image && animationFrame > 0 && !animationReported) {
+    if (image && !alternate && animationFrame > 0 && !animationReported) {
       Serial.println("ANIMATION OK");
       animationReported = true;
+    }
+    static bool tiltReported = false;
+    if (image && alternate && !tiltReported) {
+      Serial.println("TILT IMAGE OK");
+      tiltReported = true;
     }
   }
   redraw = redrawText = false;
@@ -202,6 +210,7 @@ void setup() {
   timerX = constrain(settings["timer"]["x"] | 16, 0, 42);
   timerY = constrain(settings["timer"]["y"] | 80, 0, 216);
   frameCount = constrain(settings["frameCount"] | 1, 1, 4);
+  tiltImage = settings["tiltImage"] | false;
   tiltEnabled = settings["tilt"]["enabled"] | true;
   invertTilt = settings["tilt"]["invert"] | false;
   threshold = constrain(settings["tilt"]["threshold"] | 4000, 2000, 12000);
@@ -241,7 +250,7 @@ void loop() {
   if (frameCount > 1 && millis() - lastFrame >= 500) {
     lastFrame = millis();
     animationFrame = (animationFrame + 1) % frameCount;
-    redraw = true;
+    if (showClock || !tiltImage) redraw = true;
   }
   const time_t now = time(nullptr);
   const time_t tick = now >= 1609459200 ? ((showSeconds || timerEnabled) ? now : now / 60) : -1;

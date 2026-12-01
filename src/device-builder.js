@@ -1,5 +1,7 @@
 import { drawCover } from "./media.js";
 import { clockLayout, makeDeviceSpiffs, validateSettings } from "./device-settings.js";
+import Konva from "konva";
+import { applyLayoutSuggestion, layoutPrompt } from "./layout-suggestions.js";
 
 const $ = (selector) => document.querySelector(selector);
 const preview = $("#device-preview");
@@ -8,6 +10,9 @@ const status = $("#device-status");
 const canvas = document.createElement("canvas");
 canvas.width = canvas.height = 240;
 let background = null;
+let tiltBackground = null;
+let tiltSelection = 0;
+let previewTilt = false;
 let animation = [];
 let animationTimer;
 let backgroundLoading = 0;
@@ -15,6 +20,7 @@ let selection = 0;
 let layers = [];
 let selectedLayer = null;
 let layerLoading = 0;
+let layerResizer = null;
 const timerPreview = document.createElement("button");
 timerPreview.type = "button";
 timerPreview.className = "preview-widget device-preview-timer";
@@ -78,8 +84,42 @@ $("#open-editor").addEventListener("click", () => {
 $("#close-editor").addEventListener("click", () => editor.close());
 editor.addEventListener("close", () => {
   previewParent.insertBefore(preview, $("#open-editor"));
+  setTiltPreview(false);
   selectLayer(null);
 });
+
+function initializeResizer() {
+  const stage = new Konva.Stage({ container: "layer-resize-stage", width: 220, height: 220 });
+  const stageLayer = new Konva.Layer({ x: 10, y: 10, scaleX: 200 / 240, scaleY: 200 / 240 });
+  const image = new Konva.Image({ draggable: true });
+  const transformer = new Konva.Transformer({
+    rotateEnabled: false, flipEnabled: false, keepRatio: false,
+    enabledAnchors: ["top-left", "top-right", "bottom-left", "bottom-right"],
+    boundBoxFunc: (oldBox, newBox) => newBox.width < 2 || newBox.height < 2 ? oldBox : newBox
+  });
+  stage.add(stageLayer);
+  stageLayer.add(image, transformer);
+  transformer.nodes([image]);
+  function applyTransform() {
+    if (!selectedLayer) return;
+    selectedLayer.width = Math.max(1, Math.min(240, Math.round(image.width() * image.scaleX())));
+    selectedLayer.height = Math.max(1, Math.min(240, Math.round(image.height() * image.scaleY())));
+    image.scale({ x: 1, y: 1 });
+    positionLayer(selectedLayer, image.x(), image.y());
+    $("#layer-width").value = selectedLayer.width;
+    $("#layer-height").value = selectedLayer.height;
+  }
+  image.on("dragmove dragend", applyTransform);
+  image.on("transformend", applyTransform);
+  layerResizer = { image, transformer };
+}
+
+function updateResizer(layer) {
+  if (!layer) return;
+  if (!layerResizer) initializeResizer();
+  layerResizer.image.setAttrs({ image: layer.bitmap, x: layer.x, y: layer.y, width: layer.width, height: layer.height, scaleX: 1, scaleY: 1 });
+  layerResizer.transformer.forceUpdate();
+}
 
 function selectLayer(layer) {
   selectedLayer = layer;
@@ -88,6 +128,7 @@ function selectLayer(layer) {
   if (layer) {
     $("#layer-width").value = layer.width;
     $("#layer-height").value = layer.height;
+    updateResizer(layer);
   }
 }
 
@@ -98,6 +139,7 @@ function positionLayer(layer, x, y) {
   layer.element.style.top = `${layer.y / 240 * 100}%`;
   layer.element.style.width = `${layer.width / 240 * 100}%`;
   layer.element.style.height = `${layer.height / 240 * 100}%`;
+  if (layer === selectedLayer) updateResizer(layer);
 }
 
 async function decodeLayer(data) {
@@ -242,14 +284,58 @@ function updateBackgroundPreview() {
   clearInterval(animationTimer);
   const frames = background ? [background, ...animation] : [];
   let index = 0;
-  preview.style.backgroundImage = frames.length ? `url(${frames[0]})` : "";
-  if (frames.length > 1) {
+  const displayFrame = () => {
+    const frame = previewTilt && tiltBackground ? tiltBackground : frames[index];
+    preview.style.backgroundImage = frame ? `url(${frame})` : "";
+  };
+  displayFrame();
+  if (frames.length > 1 && !(previewTilt && tiltBackground)) {
     animationTimer = setInterval(() => {
       index = (index + 1) % frames.length;
-      preview.style.backgroundImage = `url(${frames[index]})`;
+      displayFrame();
     }, 500);
   }
 }
+
+function setTiltPreview(enabled) {
+  previewTilt = enabled;
+  preview.classList.toggle("tilt-preview", enabled);
+  preview.classList.toggle("has-tilt-image", Boolean(tiltBackground));
+  $("#tilt-preview").setAttribute("aria-pressed", String(enabled));
+  $("#tilt-preview").textContent = enabled ? "Return to clock view" : "Preview tilt view";
+  updateBackgroundPreview();
+}
+
+$("#tilt-preview").addEventListener("click", () => setTiltPreview(!previewTilt));
+$("#tilt-clear").addEventListener("click", () => {
+  tiltSelection++;
+  tiltBackground = null;
+  $("#tilt-background").value = "";
+  $("#tilt-status").textContent = "Tilt view uses the main background.";
+  setTiltPreview(previewTilt);
+});
+$("#tilt-background").addEventListener("change", async (event) => {
+  const file = event.target.files[0];
+  if (!file) return;
+  const current = ++tiltSelection;
+  backgroundLoading++;
+  try {
+    const image = await createImageBitmap(file);
+    try {
+      if (current !== tiltSelection) return;
+      const target = document.createElement("canvas");
+      target.width = target.height = 240;
+      const context = target.getContext("2d");
+      if (!context) throw new Error("Canvas is unavailable.");
+      drawCover(context, image, image.width, image.height);
+      tiltBackground = target.toDataURL("image/png");
+      $("#tilt-status").textContent = "Tilt image ready. Enable tilt switching and install to use it.";
+      setTiltPreview(true);
+    } finally { image.close(); }
+  } catch (error) {
+    if (current === tiltSelection) $("#tilt-status").textContent = `Could not load tilt image: ${error.message}`;
+  } finally { backgroundLoading--; event.target.value = ""; }
+});
 
 $("#editor-apply-effect").addEventListener("click", () => {
   selection++;
@@ -278,12 +364,21 @@ $("#editor-apply-effect").addEventListener("click", () => {
         context.arc(x, y, 5, 0, Math.PI * 2);
         context.fill();
       }
-    } else {
+    } else if ($("#editor-effect").value === "pulse") {
       context.strokeStyle = ["#266c87", "#45b8d5", "#9cf5ff", "#45b8d5"][frame];
       context.lineWidth = 5;
       context.beginPath();
       context.arc(120, 120, [65, 72, 79, 72][frame], 0, Math.PI * 2);
       context.stroke();
+    } else {
+      const stars = [[30, 48], [76, 158], [106, 34], [174, 56], [209, 137], [165, 206], [43, 210], [128, 125]];
+      for (const [index, [x, y]] of stars.entries()) {
+        const bright = (index + frame) % 4 === 0;
+        context.fillStyle = bright ? "#dbfaff" : "#4385a5";
+        const size = bright ? 5 : 2;
+        context.fillRect(x - size, y - 1, size * 2 + 1, 2);
+        context.fillRect(x - 1, y - size, 2, size * 2 + 1);
+      }
     }
     frames.push(canvas.toDataURL("image/png"));
     if (frame === 0) firstFrame = context.getImageData(0, 0, 240, 240);
@@ -398,11 +493,37 @@ function readSettings() {
       x: Number($("#device-x").value), y: Number($("#device-y").value) },
     tilt: { enabled: $("#device-tilt-enabled").checked, invert: $("#device-tilt-invert").checked,
       threshold: Number($("#device-threshold").value) },
-    utcOffsetMinutes: Number($("#device-offset").value), background, animation,
+    utcOffsetMinutes: Number($("#device-offset").value), background, animation, tiltBackground,
     layers: layers.map(({ image, x, y, width, height }) => ({ image, x, y, width, height })),
     timer: { enabled: timerEnabled, target, x: timerX, y: timerY }
   });
 }
+
+$("#ai-prompt").value = layoutPrompt();
+$("#ai-copy").addEventListener("click", async () => {
+  try {
+    await navigator.clipboard.writeText($("#ai-prompt").value);
+    $("#ai-status").textContent = "Prompt copied. Paste it into your chosen AI tool.";
+  } catch {
+    $("#ai-prompt").select();
+    $("#ai-status").textContent = "Clipboard unavailable. Copy the selected prompt manually.";
+  }
+});
+$("#ai-apply").addEventListener("click", () => {
+  try {
+    const suggested = applyLayoutSuggestion(readSettings(), JSON.parse($("#ai-suggestion").value));
+    $("#device-clock-format").checked = suggested.clock.format24;
+    $("#device-clock-seconds").checked = suggested.clock.showSeconds;
+    $("#device-clock-ampm").checked = suggested.clock.showAmPm;
+    position(suggested.clock.x, suggested.clock.y);
+    updateClockPreview();
+    positionTimer(suggested.timer.x, suggested.timer.y);
+    setTiltPreview(false);
+    $("#ai-status").textContent = "Suggestion applied to the preview. Install to use it.";
+  } catch (error) {
+    $("#ai-status").textContent = `Could not apply suggestion: ${error.message}`;
+  }
+});
 
 export async function makeDeviceImage() {
   const settings = readSettings();
@@ -430,7 +551,19 @@ export async function makeDeviceImage() {
       pixels.push(context.getImageData(0, 0, 240, 240).data);
     }
   }
-  return makeDeviceSpiffs(settings, pixels, { ssid: $("#device-ssid").value, password: $("#device-password").value });
+  let tiltPixels = null;
+  if (settings.tiltBackground) {
+    const image = await createImageBitmap(await (await fetch(settings.tiltBackground)).blob());
+    try {
+      const tiltCanvas = document.createElement("canvas");
+      tiltCanvas.width = tiltCanvas.height = 240;
+      const context = tiltCanvas.getContext("2d");
+      if (!context) throw new Error("Canvas is unavailable.");
+      drawCover(context, image, image.width, image.height);
+      tiltPixels = context.getImageData(0, 0, 240, 240).data;
+    } finally { image.close(); }
+  }
+  return makeDeviceSpiffs(settings, pixels, { ssid: $("#device-ssid").value, password: $("#device-password").value }, tiltPixels);
 }
 
 $("#device-export").addEventListener("click", () => {
@@ -447,6 +580,7 @@ $("#device-export").addEventListener("click", () => {
 
 $("#device-import").addEventListener("change", async (event) => {
   const current = ++selection;
+  const currentTilt = ++tiltSelection;
   const file = event.target.files[0];
   if (!file) return;
   backgroundLoading++;
@@ -460,6 +594,11 @@ $("#device-import").addEventListener("change", async (event) => {
       image.src = frame;
       await image.decode();
     }));
+    if (data.tiltBackground) {
+      const image = new Image();
+      image.src = data.tiltBackground;
+      await image.decode();
+    }
     if (data.background) {
       const response = await fetch(data.background);
       if (!response.ok || !await loadBackground(await response.blob(), current)) return;
@@ -469,9 +608,11 @@ $("#device-import").addEventListener("change", async (event) => {
       animation = [];
       updateBackgroundPreview();
     }
-    if (current !== selection) return;
+    if (current !== selection || currentTilt !== tiltSelection) return;
     animation = data.animation;
-    updateBackgroundPreview();
+    tiltBackground = data.tiltBackground;
+    $("#tilt-status").textContent = tiltBackground ? "Tilt image imported." : "Tilt view uses the main background.";
+    setTiltPreview(false);
     $("#device-background").value = "";
     $("#editor-background").value = "";
     $("#device-clock-enabled").checked = data.clock.enabled;

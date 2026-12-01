@@ -39,7 +39,7 @@
               <label class="check"><input id="device-clock-seconds" type="checkbox"> Show seconds</label>
               <label class="check"><input id="device-clock-ampm" type="checkbox"> Show AM/PM (12-hour time only)</label>
               <label class="check"><input id="device-tilt-enabled" type="checkbox" checked> Enable tilt switching</label>
-              <p class="hint">Tilt switches between the image alone and the image with the clock. Turn it off to always show the clock.</p>
+              <p class="hint">Tilt switches between the clock view and an image-only view. Choose a different image for that view in the editor, or leave it as the same background.</p>
               <details class="optional-details">
                 <summary>More clock and tilt settings</summary>
                 <div class="studio-position">
@@ -97,6 +97,7 @@
               <select id="editor-effect">
                 <option value="orbit">Orbiting lights</option>
                 <option value="pulse">Pulsing halo</option>
+                <option value="stars">Floating stars</option>
               </select>
               <button id="editor-apply-effect" type="button">Use animation</button>
               <p class="hint">This replaces the current background; your clock, countdown, and image layers stay in place.</p>
@@ -105,6 +106,8 @@
               <input id="editor-add-image" type="file" accept="image/*" multiple>
               <p class="hint">Add up to four still images, then drag or select one to resize or remove it.</p>
               <div id="layer-controls" hidden>
+                <p class="hint">Drag the corners to resize the selected image, or use the fields for exact dimensions.</p>
+                <div id="layer-resize-stage" aria-hidden="true"></div>
                 <div class="studio-position">
                   <label for="layer-width">Width <input id="layer-width" type="number" min="1" max="240"></label>
                   <label for="layer-height">Height <input id="layer-height" type="number" min="1" max="240"></label>
@@ -115,6 +118,24 @@
               <label for="timer-target">Count down to</label>
               <input id="timer-target" type="datetime-local">
               <p class="hint">Drag the countdown on the display. It needs a synchronized clock.</p>
+              <h3>Tilt view</h3>
+              <p class="hint">Optionally choose a different still image for the image-only view. Tilt switching must be enabled. With a different image, clock-view layers and widgets are not shown.</p>
+              <label for="tilt-background">Tilt view image</label>
+              <input id="tilt-background" type="file" accept="image/*">
+              <button type="button" id="tilt-clear">Use main background instead</button>
+              <button type="button" id="tilt-preview" aria-pressed="false">Preview tilt view</button>
+              <p id="tilt-status" class="hint" role="status" aria-live="polite"></p>
+              <details class="optional-details">
+                <summary>Get an AI layout suggestion</summary>
+                <p class="hint">Copy this generic prompt to an AI tool of your choice, then paste its JSON reply below. Nothing is sent from this site. Suggestions only change clock and countdown position and clock format; review the preview before installing.</p>
+                <label for="ai-prompt">Prompt</label>
+                <textarea id="ai-prompt" rows="5" readonly></textarea>
+                <button type="button" id="ai-copy">Copy prompt</button>
+                <label for="ai-suggestion">AI reply (JSON)</label>
+                <textarea id="ai-suggestion" rows="4" placeholder="Paste the JSON reply"></textarea>
+                <button type="button" id="ai-apply">Apply suggestion</button>
+                <p id="ai-status" class="hint" role="status" aria-live="polite"></p>
+              </details>
               <p id="editor-status" class="hint" role="status" aria-live="polite"></p>
             </div>
           </div>
