@@ -21,7 +21,7 @@
           <section class="card">
             <div class="section-head"><div><span class="step">01 / FIRMWARE</span><h2>Update your device</h2></div><span class="badge">ESP32</span></div>
             <p>Update an existing HoloCubic AIO installation using its matching release firmware. This does not install a bootloader or partition table.</p>
-            <div class="warning"><strong>Before you flash</strong><br>Back up your data, check the firmware is intended for your device and existing partition layout, and keep it connected throughout. Flashing overwrites the application and may leave the device unbootable if interrupted.</div>
+            <div class="warning"><strong>Before you flash</strong><br>This is for updating an existing compatible AIO installation, not converting other firmware. Back up your data, check the firmware is intended for your device and existing partition layout, and keep it connected throughout. Flashing overwrites the application and may leave the device unbootable if interrupted.</div>
             <label for="firmware">Application firmware (.bin)</label>
             <input id="firmware" type="file" accept=".bin,application/octet-stream">
             <p class="hint">Application image only, written at 0x10000. Maximum 0x3D0000 bytes for the current upstream layout.</p>
@@ -39,6 +39,7 @@
             <p class="hint">Text is sent as UTF-8 with a newline. Remote buttons send the AIO firmware's two-byte commands.</p>
             <div class="remote" aria-label="Remote controls">
               <button data-command="~U" disabled>Up</button>
+              <button data-command="~D" disabled>Down</button>
               <button data-command="~L" disabled>Left</button>
               <button data-command="~F" disabled>OK</button>
               <button data-command="~R" disabled>Right</button>
