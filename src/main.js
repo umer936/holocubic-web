@@ -2,6 +2,7 @@ import { ESPLoader, Transport } from "esptool-js";
 import SparkMD5 from "spark-md5";
 import { APP_ADDRESS, CLOCK_SPIFFS_ADDRESS, CLOCK_SPIFFS_SIZE, PARTITION_ADDRESS, PARTITION_SIZE, validateFirmware, detectPartitionTable } from "./flash.js";
 import { makeClockSpiffs } from "./spiffs.js";
+import { mediaToMjpeg } from "./media.js";
 import "./style.css";
 
 const $ = (selector) => document.querySelector(selector);
@@ -158,12 +159,20 @@ $("#build-spiffs").addEventListener("click", async () => {
   button.disabled = true;
   try {
     const selected = [...$("#animations").files];
-    if (selected.reduce((sum, file) => sum + file.size, 0) > CLOCK_SPIFFS_SIZE) {
-      throw new Error("The animations exceed the HoloClock SPIFFS partition size.");
+    if (!selected.length) throw new Error("Choose an image, video, or MJPEG file.");
+    let files;
+    if (selected.every((file) => file.name.endsWith(".mjpeg"))) {
+      if (selected.reduce((sum, file) => sum + file.size, 0) > CLOCK_SPIFFS_SIZE) throw new Error("The animations exceed the HoloClock SPIFFS partition size.");
+      files = await Promise.all(selected.map(async (file) => ({ name: file.name, data: new Uint8Array(await file.arrayBuffer()) })));
+    } else {
+      if (selected.length !== 1) throw new Error("Choose one image or video, or select only MJPEG files.");
+      const data = await mediaToMjpeg(selected[0], {
+        fps: Number($("#media-fps").value), seconds: Number($("#media-seconds").value),
+        quality: Number($("#media-quality").value),
+        onProgress: (done, total) => { output.textContent = `Converting frame ${done} of ${total}…`; }
+      });
+      files = [{ name: "animation.mjpeg", data }];
     }
-    const files = await Promise.all(selected.map(async (file) => ({
-      name: file.name, data: new Uint8Array(await file.arrayBuffer())
-    })));
     const image = makeClockSpiffs(files);
     const url = URL.createObjectURL(new Blob([image], { type: "application/octet-stream" }));
     const link = document.createElement("a");

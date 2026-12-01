@@ -60,13 +60,19 @@
         <section class="footer-card">
           <span class="step">03 / ANIMATIONS</span>
           <h2>Build a HoloClock animation image</h2>
-          <p>Choose already-converted MJPEG files. Build a local SPIFFS image for the HoloClock's animation partition. Video conversion is not yet included; writing the resulting image replaces all existing animations.</p>
-          <label for="animations">MJPEG animations</label>
-          <input id="animations" type="file" accept=".mjpeg" multiple>
+          <p>Choose one image or video, or one or more MJPEG files. Conversion happens locally and crops to the 240 × 240 display. Writing the image replaces existing animations.</p>
+          <label for="animations">Image, video, or MJPEG animations</label>
+          <input id="animations" type="file" accept="image/*,video/*,.mjpeg" multiple>
+          <div class="media-options">
+            <label for="media-seconds">Video seconds <input id="media-seconds" type="number" min="1" max="10" value="5"></label>
+            <label for="media-fps">Frames per second <input id="media-fps" type="number" min="1" max="12" value="6"></label>
+            <label for="media-quality">JPEG quality <input id="media-quality" type="number" min="0.2" max="0.9" step="0.1" value="0.5"></label>
+          </div>
+          <p class="hint">Videos use their first seconds and must be supported by your browser. Animated images use their first frame. Sampling rate is not playback speed; stock firmware plays frames as fast as it can.</p>
           <button id="build-spiffs">Build &amp; download SPIFFS image</button>
           <p id="build-status" class="hint" role="status" aria-live="polite"></p>
         </section>
-        <section class="footer-card"><h2>More ways to manage your device</h2><p>Use your device's existing web interface for settings. Live appointments, file management, video conversion, and first-time setup are not available here yet. <a href="https://github.com/fiberpunk1/HoloClock" target="_blank" rel="noopener noreferrer">HoloClock firmware and themes</a> &middot; <a href="https://github.com/umer936/HoloCubic-AIO-Enhanced" target="_blank" rel="noopener noreferrer">AIO desktop tool</a></p></section>
+        <section class="footer-card"><h2>More ways to manage your device</h2><p>Use your device's existing web interface for settings. Live appointments, file management, and first-time setup are not available here yet. <a href="https://github.com/fiberpunk1/HoloClock" target="_blank" rel="noopener noreferrer">HoloClock firmware and themes</a> &middot; <a href="https://github.com/umer936/HoloCubic-AIO-Enhanced" target="_blank" rel="noopener noreferrer">AIO desktop tool</a></p></section>
         <footer>Built for HoloCubic &middot; Files stay in your browser</footer>
       </main>
     </div>
