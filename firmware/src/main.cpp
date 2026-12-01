@@ -35,7 +35,12 @@ bool readTilt(int16_t &value) {
 
 void drawBackground() {
   File image = SPIFFS.open("/background.rgb", "r");
-  if (!image || image.size() != screenSize * screenSize * 2) {
+  if (!image) {
+    display.fillScreen(ST77XX_BLACK);
+    return;
+  }
+  if (image.size() != screenSize * screenSize * 2) {
+    Serial.println("ERROR invalid background size");
     display.fillScreen(ST77XX_BLACK);
     return;
   }
@@ -50,6 +55,7 @@ void drawBackground() {
     for (int x = 0; x < screenSize; ++x) pixels[x] = (bytes[x * 2] << 8) | bytes[x * 2 + 1];
     display.drawRGBBitmap(0, y, pixels, screenSize, 1);
   }
+  Serial.println("BACKGROUND OK");
 }
 
 void drawScreen() {
