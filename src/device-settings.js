@@ -20,7 +20,7 @@ export function validateSettings(value) {
       !validInt(value.tilt.threshold, 2000, 12000) || !validInt(value.utcOffsetMinutes, -720, 840) ||
       !(value.background === null || (typeof value.background === "string" && value.background.length <= 1_000_000 &&
         /^data:image\/png;base64,[a-zA-Z0-9+/]+={0,2}$/.test(value.background)))) {
-    throw new Error("Invalid settings file. Choose a HoloClock Web version 1 settings export.");
+    throw new Error("Invalid settings file. Choose a HoloCubic Web version 1 settings export.");
   }
   return {
     version: 1,

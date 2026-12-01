@@ -26,7 +26,7 @@ export function makeEsphomeConfig(widgets, hasBackground, timezone = "UTC") {
   if (clock && !/^[a-zA-Z0-9_+-]+(?:\/[a-zA-Z0-9_+-]+)*$/.test(timezone)) {
     throw new Error("Enter a valid time zone, such as America/Chicago.");
   }
-  let yaml = `# Experimental HoloClock ESPHome configuration. See the project README.
+  let yaml = `# Experimental ESPHome configuration for a HoloClock device. See the project README.
 esphome:
   name: holoclock
 esp32:

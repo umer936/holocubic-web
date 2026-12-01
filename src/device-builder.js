@@ -123,7 +123,7 @@ $("#device-export").addEventListener("click", () => {
     const url = URL.createObjectURL(new Blob([JSON.stringify(readSettings(), null, 2)], { type: "application/json" }));
     const link = document.createElement("a");
     link.href = url;
-    link.download = "holoclock-settings.json";
+    link.download = "holocubic-web-settings.json";
     link.click();
     setTimeout(() => URL.revokeObjectURL(url), 1000);
     status.textContent = "Settings exported without Wi-Fi credentials.";

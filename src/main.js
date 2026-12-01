@@ -239,12 +239,12 @@ async function deviceOperation(write) {
     }
     const layout = detectPartitionTable(partitions);
     if (!write) {
-      const description = { clock: "HoloClock/Fiberpunk", aio: "AIO", unknown: "unknown" }[layout];
+      const description = { clock: "HoloClock-compatible", aio: "HoloCubic AIO-compatible", unknown: "unknown" }[layout];
       result = `${chip}: ${description} partition layout detected. The layout alone does not identify the installed firmware.`;
       return;
     }
     const expected = operation === "aio-app" ? "aio" : "clock";
-    if (layout !== expected) throw new Error(`Partition layout does not match ${expected === "clock" ? "HoloClock" : "AIO"}. No image was written.`);
+    if (layout !== expected) throw new Error(`Partition layout does not match ${expected === "clock" ? "HoloClock" : "HoloCubic AIO"}. No image was written.`);
     status.textContent = "Writing firmware. Do not disconnect the device.";
     await loader.writeFlash({
       fileArray: [{ data: bytes, address: operation === "clock-spiffs" ? CLOCK_SPIFFS_ADDRESS : APP_ADDRESS }],

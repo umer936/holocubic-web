@@ -11,22 +11,22 @@
       <header class="hero">
         <div class="wrap">
           <div class="eyebrow">HOLOCUBIC <span> / </span> BROWSER TOOL</div>
-          <h1>Your HoloCubic,<br><em>within reach.</em></h1>
-          <p>Make a personalized HoloClock display and install it from your browser.</p>
+          <h1>HoloCubic Web</h1>
+          <p>Customize your HoloClock device and install its display from your browser.</p>
         </div>
       </header>
       <main class="wrap">
         <div id="compatibility" class="notice" role="status"></div>
         <section class="footer-card">
-          <span class="step">START HERE / HOLOCLOCK WEB</span>
+          <span class="step">START HERE / HOLOCUBIC WEB FIRMWARE</span>
           <h2>Make your clock</h2>
-          <p>Use this section to create and install your display. The other tools below are optional and are not steps in this setup.</p>
+          <p>Use this section to create your display and install the HoloCubic Web firmware on your HoloClock device. The other tools below are optional and are not steps in this setup.</p>
           <ol class="setup-steps">
             <li>Customize the image, clock, and tilt below. The defaults work without an image.</li>
             <li>Optionally add Wi-Fi to keep time after power loss, or leave it blank.</li>
             <li>Confirm the replacement, then choose your device and install. No firmware file or other tool is needed.</li>
           </ol>
-          <div class="warning"><strong>Experimental replacement firmware.</strong> Installing replaces the stock application and all animations. This is only for the original ESP32 HoloClock partition layout; display and tilt behavior may need adjustment. Keep a recovery copy of your stock firmware.</div>
+          <div class="warning"><strong>Experimental replacement firmware.</strong> Installing HoloCubic Web firmware replaces the existing application and all animations. It requires the original ESP32 HoloClock partition layout; a layout match does not prove device compatibility. Keep recovery copies of your existing application and animations.</div>
           <h3>1. Customize your display</h3>
           <div class="studio-layout">
             <div>
@@ -77,21 +77,25 @@
             <p class="hint">The browser does not show COM names to this page. If your adapter is not CH340, turn off the filter below.</p>
             <label class="check"><input id="ch340-only" type="checkbox" checked> Show only CH340 USB serial adapters in the device picker</label>
           </details>
-          <label class="check"><input id="device-confirm" type="checkbox"> I understand that this replaces the stock application and all animations on a compatible HoloClock.</label>
+          <label class="check"><input id="device-confirm" type="checkbox"> I understand that this replaces the existing application and all animations on a compatible HoloClock.</label>
           <button type="button" id="device-install" class="primary" disabled>Choose device &amp; install</button>
           <progress id="device-progress" max="100" value="0" aria-label="Installation progress"></progress>
           <p id="device-status" class="hint" role="status" aria-live="polite"></p>
         </section>
         <h2 class="optional-heading">Other tools <small>Optional</small></h2>
-        <p>These are separate workflows. You do not need them to make or install your HoloClock Web display above.</p>
+        <p>These are separate workflows. You do not need them to make or install your display above.</p>
+        <details class="optional-details">
+          <summary>What do these names mean?</summary>
+          <p><strong>HoloClock</strong> is the device and the name of its original Fiberpunk firmware. <strong>HoloCubic Web</strong> is this website and the experimental firmware it installs. <strong>HoloCubic AIO</strong> is a separate firmware project; its tools are only for devices using that firmware. <strong>ESPHome</strong> is another separate firmware platform for connecting devices to Home Assistant.</p>
+        </details>
         <details class="footer-card optional-tool">
           <summary>Serial console &amp; set time</summary>
           <div class="section-head"><div><span class="step">OPTIONAL / SERIAL</span><h2>Connect &amp; control</h2></div><span id="connection" class="badge">DISCONNECTED</span></div>
-          <p>Use this to set the HoloClock Web clock after power loss if you did not set up Wi-Fi, or to inspect serial output.</p>
-          <div class="actions"><button id="connect" class="primary">Connect serial</button><button id="disconnect" disabled>Disconnect</button><button id="sync-time" disabled>Set HoloClock Web time</button><button id="clear">Clear log</button></div>
+          <p>Use this to set the clock after power loss if you installed HoloCubic Web firmware without Wi-Fi, or to inspect serial output.</p>
+          <div class="actions"><button id="connect" class="primary">Connect serial</button><button id="disconnect" disabled>Disconnect</button><button id="sync-time" disabled>Set device time</button><button id="clear">Clear log</button></div>
           <pre id="log" aria-label="Serial console" tabindex="0"></pre>
           <form id="send-form" class="send"><label class="sr-only" for="send-text">Serial text</label><input id="send-text" placeholder="Send text to serial" disabled><button id="send" disabled>Send</button></form>
-          <p class="hint">Set time sends this computer's current time to HoloClock Web firmware; look for TIME OK in the log. Text is sent as UTF-8 with a newline. Remote buttons are for AIO firmware, not stock HoloClock. The device may print Wi-Fi credentials in its log; do not share logs without reviewing them. Disconnect before installing.</p>
+          <p class="hint">Set device time sends this computer's current time to HoloCubic Web firmware; look for TIME OK in the log. Text is sent as UTF-8 with a newline. Remote buttons are for HoloCubic AIO firmware only, not HoloCubic Web or stock HoloClock firmware. The device may print Wi-Fi credentials in its log; do not share logs without reviewing them. Disconnect before installing.</p>
           <div class="remote" aria-label="Remote controls">
             <button data-command="~U" disabled>Up</button>
             <button data-command="~D" disabled>Down</button>
@@ -104,15 +108,15 @@
         <details class="footer-card optional-tool">
             <summary>Manually flash a firmware or animation file</summary>
             <div class="section-head"><div><span class="step">OPTIONAL / MANUAL FLASH</span><h2>Update an existing installation</h2></div><span class="badge">ESP32</span></div>
-            <p>Inspect your device or update an existing HoloClock or AIO installation. This does not install a bootloader or partition table.</p>
+            <p>Inspect the partition layout or write a compatible file for stock HoloClock or HoloCubic AIO firmware. This does not install a bootloader or partition table.</p>
             <div class="warning"><strong>Before you flash</strong><br>Only update an existing compatible installation, not convert between firmwares. Back up data and check the file matches the device. SPIFFS updates replace all animations; application updates can prevent booting if interrupted.</div>
             <button id="inspect">Inspect device layout</button>
             <p class="hint">Inspection resets the device and reads its partition table; it does not write flash.</p>
             <label for="target">What are you updating?</label>
             <select id="target">
-              <option value="clock-app">HoloClock application theme</option>
-              <option value="clock-spiffs">HoloClock animation SPIFFS</option>
-              <option value="aio-app">HoloCubic AIO application</option>
+              <option value="clock-app">Stock HoloClock firmware application</option>
+              <option value="clock-spiffs">Stock HoloClock animation storage (SPIFFS)</option>
+              <option value="aio-app">HoloCubic AIO firmware application</option>
             </select>
             <label for="firmware">Image file (.bin)</label>
             <input id="firmware" type="file" accept=".bin,application/octet-stream">
@@ -126,7 +130,7 @@
           <summary>Create an animation for stock HoloClock firmware</summary>
           <span class="step">OPTIONAL / STOCK ANIMATIONS</span>
           <h2>Build a HoloClock animation image</h2>
-          <p>For stock HoloClock firmware, not the HoloClock Web display above. Choose an image or video, or MJPEG files. Conversion happens locally and crops to 240 × 240. Writing the image replaces existing animations and HoloClock Web settings.</p>
+          <p>For stock HoloClock firmware, not HoloCubic Web firmware. Choose an image or video, or MJPEG files. Conversion happens locally and crops to 240 × 240. Writing the animation storage file replaces existing animations and HoloCubic Web settings.</p>
           <label for="animations">Image, video, or MJPEG animations</label>
           <input id="animations" type="file" accept="image/*,video/*,.mjpeg" multiple>
           <div class="media-options">
@@ -139,11 +143,12 @@
           <p id="build-status" class="hint" role="status" aria-live="polite"></p>
         </details>
         <details class="footer-card optional-tool">
-          <summary>Export an experimental Home Assistant display</summary>
-          <span class="step">OPTIONAL / LIVE DISPLAY STUDIO</span>
-          <h2>Design a Home Assistant display</h2>
-          <p>Drag widgets on the preview or adjust their coordinates. Connect each live widget to a Home Assistant entity or attribute. Preview values are examples, not live data.</p>
-          <div class="warning"><strong>Separate firmware required.</strong> ESPHome replaces the stock HoloClock firmware and features. This experimental export is not a firmware binary and has not been tested on the device. Build and install it separately with ESPHome; this page's updater cannot convert firmware.</div>
+          <summary>Experimental device connection to Home Assistant (ESPHome)</summary>
+          <span class="step">OPTIONAL / ESPHOME FIRMWARE</span>
+          <h2>Connect the device to Home Assistant</h2>
+          <p>This creates a configuration for firmware running on the device, not a Home Assistant dashboard card. Once built, installed, and paired, the device can display selected Home Assistant entity states and expose a backlight switch to Home Assistant. The preview shows examples only.</p>
+          <div class="warning"><strong>Separate firmware and tools required.</strong> This experimental ESPHome configuration is not part of HoloCubic Web firmware, is not a ready-to-flash binary, and has not been tested on the device. Building and installing it requires ESPHome separately and replaces the existing firmware. The one-click installer above does not install it.</div>
+          <p>Direct Home Assistant integration for HoloCubic Web firmware, including device reports and event subscriptions, is not implemented yet. This ESPHome export reads entity state or attributes; it does not subscribe to arbitrary Home Assistant events.</p>
           <div class="studio-layout">
             <div>
               <div id="studio-preview" class="studio-preview" aria-label="240 by 240 display preview"></div>
@@ -160,7 +165,7 @@
           <p id="studio-status" class="hint" role="status" aria-live="polite"></p>
           <p class="hint">Requires Home Assistant and ESPHome to build, install, pair, and supply entity values. Prayer, flight, calendar, and notification data need corresponding Home Assistant entities. No secrets are included in the export.</p>
         </details>
-        <section class="footer-card"><h2>More ways to manage your device</h2><p>Use your device's existing web interface for settings. File management and first-time setup are not available here yet. <a href="https://github.com/fiberpunk1/HoloClock" target="_blank" rel="noopener noreferrer">HoloClock firmware and themes</a> &middot; <a href="https://github.com/umer936/HoloCubic-AIO-Enhanced" target="_blank" rel="noopener noreferrer">AIO desktop tool</a></p></section>
+        <section class="footer-card"><h2>Other projects</h2><p>Some stock firmware versions have their own settings interface; HoloCubic Web firmware does not. File management and first-time setup are not available here yet. <a href="https://github.com/fiberpunk1/HoloClock" target="_blank" rel="noopener noreferrer">Stock HoloClock firmware and themes</a> &middot; <a href="https://github.com/umer936/HoloCubic-AIO-Enhanced" target="_blank" rel="noopener noreferrer">HoloCubic AIO project</a></p></section>
         <footer>Built for HoloCubic &middot; Files stay in your browser</footer>
       </main>
     </div>
