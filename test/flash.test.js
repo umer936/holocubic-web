@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import { strict as assert } from "node:assert";
-import { APP_ADDRESS, APP_MAX_SIZE, PARTITION_SIZE, validateFirmware, validatePartitionTable } from "../src/flash.js";
+import { APP_ADDRESS, APP_MAX_SIZE, PARTITION_SIZE, validateFirmware, detectPartitionTable } from "../src/flash.js";
 
 function image(size = 24) {
   const data = new Uint8Array(size);
@@ -37,10 +37,11 @@ function table(appSize = APP_MAX_SIZE, spiffsAddress = 0x3e0000, spiffsSize = 0x
   return bytes;
 }
 
-test("accepts only the supported AIO partition layout", () => {
-  assert.doesNotThrow(() => validatePartitionTable(table()));
-  assert.throws(() => validatePartitionTable(table(0x300000, 0x310000, 0xf0000)), /does not match/);
-  assert.throws(() => validatePartitionTable(new Uint8Array(10)), /complete/);
+test("distinguishes AIO and HoloClock layouts and rejects malformed tables", () => {
+  assert.equal(detectPartitionTable(table()), "aio");
+  assert.equal(detectPartitionTable(table(0x300000, 0x310000, 0xf0000)), "clock");
+  assert.equal(detectPartitionTable(table(0x200000, 0x210000, 0xf0000)), "unknown");
+  assert.throws(() => detectPartitionTable(new Uint8Array(10)), /complete/);
   const bad = table(); bad[0] = 0;
-  assert.throws(() => validatePartitionTable(bad), /invalid/);
+  assert.throws(() => detectPartitionTable(bad), /invalid/);
 });

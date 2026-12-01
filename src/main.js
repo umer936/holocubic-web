@@ -1,11 +1,13 @@
 import { ESPLoader, Transport } from "esptool-js";
 import SparkMD5 from "spark-md5";
-import { APP_ADDRESS, PARTITION_ADDRESS, PARTITION_SIZE, validateFirmware, validatePartitionTable } from "./flash.js";
+import { APP_ADDRESS, CLOCK_SPIFFS_ADDRESS, CLOCK_SPIFFS_SIZE, PARTITION_ADDRESS, PARTITION_SIZE, validateFirmware, detectPartitionTable } from "./flash.js";
+import { makeClockSpiffs } from "./spiffs.js";
 import "./style.css";
 
 const $ = (selector) => document.querySelector(selector);
 const firmware = $("#firmware");
 const confirm = $("#confirm");
+const target = $("#target");
 const flash = $("#flash");
 const inspect = $("#inspect");
 const connect = $("#connect");
@@ -31,6 +33,8 @@ function refresh() {
   connect.disabled = !supported || busy || !!port;
   disconnect.disabled = !port || busy;
   firmware.disabled = busy || !!port;
+  target.disabled = busy || !!port;
+  $("#ch340-only").disabled = busy || !!port;
   confirm.disabled = busy || !!port;
   $("#send-text").disabled = !port || busy;
   $("#send").disabled = !port || busy;
@@ -45,6 +49,17 @@ function append(text) {
 
 function errorText(error) {
   return error instanceof Error ? error.message : String(error);
+}
+
+function requestDevice() {
+  return navigator.serial.requestPort($("#ch340-only").checked
+    ? { filters: [{ usbVendorId: 0x1a86, usbProductId: 0x7523 }] }
+    : {});
+}
+
+function deviceLabel(selected) {
+  const { usbVendorId, usbProductId } = selected.getInfo();
+  return usbVendorId === 0x1a86 && usbProductId === 0x7523 ? "CH340 USB serial adapter" : "USB serial device";
 }
 
 async function closeSerial() {
@@ -94,10 +109,10 @@ connect.addEventListener("click", async () => {
   busy = true;
   refresh();
   try {
-    const selected = await navigator.serial.requestPort();
+    const selected = await requestDevice();
     await selected.open({ baudRate: 115200 });
     port = selected;
-    append("Serial connected at 115200 baud.\n");
+    append(`${deviceLabel(selected)} connected at 115200 baud.\n`);
     readTask = readSerial();
   } catch (error) {
     append(`Connection failed: ${errorText(error)}\n`);
@@ -134,7 +149,33 @@ remote.forEach((button) => button.addEventListener("click", async () => {
 }));
 $("#clear").addEventListener("click", () => { log.textContent = ""; });
 firmware.addEventListener("change", () => { confirm.checked = false; refresh(); });
+target.addEventListener("change", () => { confirm.checked = false; refresh(); });
 confirm.addEventListener("change", refresh);
+
+$("#build-spiffs").addEventListener("click", async () => {
+  const button = $("#build-spiffs");
+  const output = $("#build-status");
+  button.disabled = true;
+  try {
+    const selected = [...$("#animations").files];
+    if (selected.reduce((sum, file) => sum + file.size, 0) > CLOCK_SPIFFS_SIZE) {
+      throw new Error("The animations exceed the HoloClock SPIFFS partition size.");
+    }
+    const files = await Promise.all(selected.map(async (file) => ({
+      name: file.name, data: new Uint8Array(await file.arrayBuffer())
+    })));
+    const image = makeClockSpiffs(files);
+    const url = URL.createObjectURL(new Blob([image], { type: "application/octet-stream" }));
+    const link = document.createElement("a");
+    link.href = url;
+    link.download = "holoclock-spiffs.bin";
+    link.click();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+    output.textContent = `Built ${image.length.toLocaleString()} bytes. Verify on your device before relying on it.`;
+  } catch (error) {
+    output.textContent = `Could not build image: ${errorText(error)}`;
+  } finally { button.disabled = false; }
+});
 
 async function deviceOperation(write) {
   // Request the port before awaiting file I/O to retain the browser's user activation.
@@ -145,11 +186,16 @@ async function deviceOperation(write) {
   let connected = false;
   let result = "";
   try {
-    const selected = await navigator.serial.requestPort();
+    const selected = await requestDevice();
     let bytes;
+    const operation = target.value;
     if (write) {
       bytes = new Uint8Array(await firmware.files[0].arrayBuffer());
-      validateFirmware(bytes);
+      if (operation === "clock-spiffs") {
+        if (bytes.length !== CLOCK_SPIFFS_SIZE) throw new Error("HoloClock SPIFFS images must be exactly 0xF0000 bytes.");
+      } else {
+        validateFirmware(bytes, operation === "clock-app" ? 0x300000 : undefined);
+      }
     }
     status.textContent = "Connecting to the ESP32 bootloader...";
     progress.value = 0;
@@ -171,20 +217,23 @@ async function deviceOperation(write) {
         [...digest].map((byte) => byte.toString(16).padStart(2, "0")).join("") !== SparkMD5.ArrayBuffer.hash(partitions)) {
       throw new Error("Partition table read verification failed.");
     }
-    validatePartitionTable(partitions);
+    const layout = detectPartitionTable(partitions);
     if (!write) {
-      result = `${chip}: partition layout matches the supported AIO layout. Firmware compatibility still must be checked.`;
+      const description = { clock: "HoloClock/Fiberpunk", aio: "AIO", unknown: "unknown" }[layout];
+      result = `${chip}: ${description} partition layout detected. The layout alone does not identify the installed firmware.`;
       return;
     }
+    const expected = operation === "aio-app" ? "aio" : "clock";
+    if (layout !== expected) throw new Error(`Partition layout does not match ${expected === "clock" ? "HoloClock" : "AIO"}. No image was written.`);
     status.textContent = "Writing firmware. Do not disconnect the device.";
     await loader.writeFlash({
-      fileArray: [{ data: bytes, address: APP_ADDRESS }],
+      fileArray: [{ data: bytes, address: operation === "clock-spiffs" ? CLOCK_SPIFFS_ADDRESS : APP_ADDRESS }],
       flashMode: "keep", flashFreq: "keep", flashSize: "detect",
       eraseAll: false, compress: true,
       calculateMD5Hash: (data) => SparkMD5.ArrayBuffer.hash(data),
       reportProgress: (_index, written, total) => { progress.value = total ? (written / total) * 100 : 0; }
     });
-    result = "Firmware written and verified.";
+    result = "Image written and verified.";
     confirm.checked = false;
   } catch (error) {
     result = `${write ? "Flash" : "Inspection"} failed: ${errorText(error)}${write ? " If writing started, the device may need reflashing." : ""}`;
