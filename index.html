@@ -90,7 +90,8 @@
             <div id="editor-stage"></div>
             <div>
               <h3>Background &amp; animation</h3>
-              <button id="editor-choose-background" type="button">Choose image or video</button>
+              <label for="editor-background">Choose image or video</label>
+              <input id="editor-background" type="file" accept="image/*,video/*">
               <p class="hint">A video becomes a short loop: its first 2 seconds, at 2 frames per second. Animated GIFs use only their first frame.</p>
               <label for="editor-effect">Or try a built-in animation</label>
               <select id="editor-effect">

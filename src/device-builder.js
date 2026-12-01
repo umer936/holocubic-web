@@ -251,7 +251,6 @@ function updateBackgroundPreview() {
   }
 }
 
-$("#editor-choose-background").addEventListener("click", () => $("#device-background").click());
 $("#editor-apply-effect").addEventListener("click", () => {
   selection++;
   const context = canvas.getContext("2d");
@@ -293,6 +292,7 @@ $("#editor-apply-effect").addEventListener("click", () => {
   animation = frames.slice(1);
   context.putImageData(firstFrame, 0, 0);
   $("#device-background").value = "";
+  $("#editor-background").value = "";
   updateBackgroundPreview();
   $("#editor-status").textContent = "Animation ready. Install to send it to the device.";
   status.textContent = "Animation ready.";
@@ -354,10 +354,11 @@ async function loadVideoBackground(file, current) {
   }
 }
 
-$("#device-background").addEventListener("change", async (event) => {
+async function chooseBackground(event) {
   const current = ++selection;
   const file = event.target.files[0];
   if (!file) return;
+  $(event.target.id === "device-background" ? "#editor-background" : "#device-background").value = "";
   backgroundLoading++;
   try {
     const loaded = file.type.startsWith("video/")
@@ -373,13 +374,17 @@ $("#device-background").addEventListener("change", async (event) => {
       $("#editor-status").textContent = status.textContent;
     }
   } finally { backgroundLoading--; }
-});
+}
+for (const id of ["#device-background", "#editor-background"]) {
+  $(id).addEventListener("change", chooseBackground);
+}
 $("#device-clear-background").addEventListener("click", () => {
   selection++;
   background = null;
   animation = [];
   updateBackgroundPreview();
   $("#device-background").value = "";
+  $("#editor-background").value = "";
 });
 
 function readSettings() {
@@ -468,6 +473,7 @@ $("#device-import").addEventListener("change", async (event) => {
     animation = data.animation;
     updateBackgroundPreview();
     $("#device-background").value = "";
+    $("#editor-background").value = "";
     $("#device-clock-enabled").checked = data.clock.enabled;
     clock.hidden = !data.clock.enabled;
     $("#device-clock-format").checked = data.clock.format24;
