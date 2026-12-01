@@ -2,7 +2,15 @@
 
 A browser-first companion for [Fiberpunk HoloClock](https://github.com/fiberpunk1/HoloClock) and [HoloCubic AIO Enhanced](https://github.com/umer936/HoloCubic-AIO-Enhanced): inspect a device, update compatible images, build HoloClock animation images, and use a serial console.
 
-The hosted site is published with GitHub Pages; no desktop app is required to use it. Firmware compilation for the experimental ESPHome studio still requires ESPHome separately.
+Use the [hosted site](https://umer936.github.io/holocubic-web/); no desktop app is required. GitHub Actions compiles the HoloClock Web firmware ahead of time; the browser builds its settings and writes both directly. This is not a WASM compiler. Firmware compilation for the separate experimental ESPHome studio still requires ESPHome.
+
+## HoloClock Web device builder
+
+The device builder installs an experimental replacement application for the original ESP32 HoloClock, not an update to the manufacturer's stock firmware. It replaces the existing application and animation partition. Back up the stock firmware and animations first; restoring them requires compatible stock application and SPIFFS images. It does not change the bootloader, partition table, or NVS. A matching partition table alone does not prove that the hardware is a HoloClock.
+
+Choose a still image, drag the clock, set the tilt threshold and direction, and confirm the replacement before choosing the device. Left/right tilt switches between image-only and image-plus-clock. The preview is approximate. Images are cropped to 240×240; animated images use their first frame. JSON export includes the image and settings but deliberately excludes Wi-Fi credentials. Importing settings does not change the Wi-Fi fields.
+
+The browser sets the clock during installation. Optional Wi-Fi allows the device to sync with public NTP servers; its credentials are sent only over USB and stored **unencrypted on the device**, so do not use this on an untrusted device. Without Wi-Fi, connect the serial console and use **Set HoloClock Web time** after power is removed; `TIME OK` confirms synchronization. The UTC offset is fixed, so adjust it when daylight saving time changes. Tilt and display orientation depend on the hardware and may require adjustment.
 
 ## Run locally
 

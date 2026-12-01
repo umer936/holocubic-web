@@ -1,0 +1,171 @@
+#include <Arduino.h>
+#include <Adafruit_ST7789.h>
+#include <ArduinoJson.h>
+#include <SPIFFS.h>
+#include <WiFi.h>
+#include <Wire.h>
+#include <sys/time.h>
+
+namespace {
+constexpr int screenSize = 240;
+constexpr int imuAddress = 0x68;
+Adafruit_ST7789 display(-1, 2, 4);
+int clockX = 16, clockY = 16, threshold = 4000, utcOffset = 0;
+bool clockEnabled = true, tiltEnabled = true, invertTilt = false, use24Hour = true;
+bool showClock = true, imuReady = false, redraw = true;
+bool settingsReady = false;
+int previousMinute = -1;
+unsigned long lastImuPoll = 0;
+String serialLine;
+
+bool writeImu(uint8_t reg, uint8_t value) {
+  Wire.beginTransmission(imuAddress);
+  Wire.write(reg);
+  Wire.write(value);
+  return Wire.endTransmission() == 0;
+}
+
+bool readTilt(int16_t &value) {
+  Wire.beginTransmission(imuAddress);
+  Wire.write(0x3d);
+  if (Wire.endTransmission(false) != 0 || Wire.requestFrom(imuAddress, 2) != 2) return false;
+  value = static_cast<int16_t>((Wire.read() << 8) | Wire.read());
+  return true;
+}
+
+void drawBackground() {
+  File image = SPIFFS.open("/background.rgb", "r");
+  if (!image || image.size() != screenSize * screenSize * 2) {
+    display.fillScreen(ST77XX_BLACK);
+    return;
+  }
+  uint8_t bytes[screenSize * 2];
+  uint16_t pixels[screenSize];
+  for (int y = 0; y < screenSize; ++y) {
+    if (image.read(bytes, sizeof(bytes)) != sizeof(bytes)) {
+      Serial.println("ERROR background read failed");
+      display.fillScreen(ST77XX_BLACK);
+      return;
+    }
+    for (int x = 0; x < screenSize; ++x) pixels[x] = (bytes[x * 2] << 8) | bytes[x * 2 + 1];
+    display.drawRGBBitmap(0, y, pixels, screenSize, 1);
+  }
+}
+
+void drawScreen() {
+  drawBackground();
+  if (clockEnabled && showClock) {
+    const time_t local = time(nullptr) + utcOffset * 60;
+    char text[8] = "--:--";
+    if (time(nullptr) >= 1609459200) {
+      struct tm clockTime;
+      gmtime_r(&local, &clockTime);
+      strftime(text, sizeof(text), use24Hour ? "%H:%M" : "%I:%M", &clockTime);
+    }
+    display.setTextSize(4);
+    display.setTextColor(ST77XX_WHITE);
+    display.setCursor(clockX, clockY);
+    display.print(text);
+  }
+  Serial.println(clockEnabled && showClock ? "DRAW clock" : "DRAW image");
+  redraw = false;
+}
+
+void readSerial() {
+  while (Serial.available()) {
+    const char c = Serial.read();
+    if (c == '\n') {
+      if (serialLine.startsWith("TIME ")) {
+        char *end = nullptr;
+        const long seconds = strtol(serialLine.c_str() + 5, &end, 10);
+        if (!settingsReady) {
+          Serial.println("ERROR settings unavailable");
+        } else if (end && *end == '\0' && seconds >= 1609459200L) {
+          timeval now = { seconds, 0 };
+          settimeofday(&now, nullptr);
+          Serial.println("TIME OK");
+          redraw = true;
+        } else Serial.println("ERROR invalid time");
+      }
+      serialLine = "";
+    } else if (c != '\r') {
+      if (serialLine.length() < 80) serialLine += c;
+      else serialLine = "";
+    }
+  }
+}
+}
+
+void setup() {
+  Serial.begin(115200);
+  pinMode(5, OUTPUT);
+  digitalWrite(5, HIGH);
+  SPI.begin(18, -1, 23, -1);
+  display.init(screenSize, screenSize, SPI_MODE3);
+  display.setRotation(2);
+  const uint8_t mirror = 0x40;
+  display.sendCommand(ST77XX_MADCTL, &mirror, 1);
+  display.fillScreen(ST77XX_BLACK);
+  digitalWrite(5, LOW);
+  if (!SPIFFS.begin(false)) {
+    Serial.println("ERROR could not mount settings partition");
+    display.setCursor(5, 5);
+    display.setTextColor(ST77XX_WHITE);
+    display.println("Settings unavailable");
+    return;
+  }
+  File file = SPIFFS.open("/settings.json", "r");
+  DynamicJsonDocument settings(2048);
+  if (!file || deserializeJson(settings, file)) {
+    Serial.println("ERROR could not read settings");
+    display.setCursor(5, 5);
+    display.setTextColor(ST77XX_WHITE);
+    display.println("Settings unavailable");
+    return;
+  }
+  clockX = constrain(settings["clock"]["x"] | 16, 0, 239);
+  clockY = constrain(settings["clock"]["y"] | 16, 0, 239);
+  clockEnabled = settings["clock"]["enabled"] | true;
+  use24Hour = settings["clock"]["format24"] | true;
+  tiltEnabled = settings["tilt"]["enabled"] | true;
+  invertTilt = settings["tilt"]["invert"] | false;
+  threshold = constrain(settings["tilt"]["threshold"] | 4000, 2000, 12000);
+  utcOffset = constrain(settings["utcOffsetMinutes"] | 0, -720, 840);
+  showClock = clockEnabled;
+  Wire.begin(32, 33);
+  Wire.setClock(400000);
+  imuReady = writeImu(0x6b, 0) && writeImu(0x1c, 0);
+  Serial.println(imuReady ? "IMU OK" : "ERROR MPU6050 unavailable");
+  const char *ssid = settings["wifi"]["ssid"] | "";
+  const char *password = settings["wifi"]["password"] | "";
+  if (ssid[0]) {
+    WiFi.mode(WIFI_STA);
+    WiFi.begin(ssid, password);
+    configTime(0, 0, "pool.ntp.org", "time.google.com");
+  }
+  settingsReady = true;
+  Serial.println("HOLOCLOCK WEB READY");
+}
+
+void loop() {
+  readSerial();
+  if (!settingsReady) { delay(100); return; }
+  if (tiltEnabled && imuReady && millis() - lastImuPoll >= 120) {
+    lastImuPoll = millis();
+    int16_t reading;
+    if (readTilt(reading)) {
+      int value = reading;
+      if (invertTilt) value = -value;
+      if (value > threshold && showClock) { showClock = false; redraw = true; }
+      if (value < -threshold && !showClock) { showClock = true; redraw = true; }
+    } else {
+      Serial.println("ERROR MPU6050 read failed");
+      imuReady = false;
+    }
+  }
+  const time_t now = time(nullptr);
+  const int minute = now >= 1609459200 ? (now / 60) % 60 : -1;
+  if (minute != previousMinute) { previousMinute = minute; redraw = true; }
+  if (redraw) drawScreen();
+  delay(10);
+}

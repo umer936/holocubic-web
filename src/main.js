@@ -3,6 +3,7 @@ import SparkMD5 from "spark-md5";
 import { APP_ADDRESS, CLOCK_SPIFFS_ADDRESS, CLOCK_SPIFFS_SIZE, PARTITION_ADDRESS, PARTITION_SIZE, validateFirmware, detectPartitionTable } from "./flash.js";
 import { makeClockSpiffs } from "./spiffs.js";
 import { mediaToMjpeg } from "./media.js";
+import { makeDeviceImage } from "./device-builder.js";
 import "./style.css";
 import "./studio.css";
 import "./studio.js";
@@ -39,8 +40,11 @@ function refresh() {
   target.disabled = busy || !!port;
   $("#ch340-only").disabled = busy || !!port;
   confirm.disabled = busy || !!port;
+  $("#device-confirm").disabled = busy || !!port;
+  $("#device-install").disabled = !supported || busy || !!port || !$("#device-confirm").checked;
   $("#send-text").disabled = !port || busy;
   $("#send").disabled = !port || busy;
+  $("#sync-time").disabled = !port || busy;
   remote.forEach((button) => { button.disabled = !port || busy; });
   $("#connection").textContent = port ? "CONNECTED" : "DISCONNECTED";
 }
@@ -146,6 +150,10 @@ $("#send-form").addEventListener("submit", async (event) => {
   try { await send(`${input.value}\n`); input.value = ""; }
   catch (error) { append(`\nSend failed: ${errorText(error)}\n`); }
 });
+$("#sync-time").addEventListener("click", async () => {
+  try { await send(`TIME ${Math.floor(Date.now() / 1000)}\n`); }
+  catch (error) { append(`\nTime sync failed: ${errorText(error)}\n`); }
+});
 remote.forEach((button) => button.addEventListener("click", async () => {
   try { await send(button.dataset.command); }
   catch (error) { append(`\nRemote command failed: ${errorText(error)}\n`); }
@@ -154,6 +162,7 @@ $("#clear").addEventListener("click", () => { log.textContent = ""; });
 firmware.addEventListener("change", () => { confirm.checked = false; refresh(); });
 target.addEventListener("change", () => { confirm.checked = false; refresh(); });
 confirm.addEventListener("change", refresh);
+$("#device-confirm").addEventListener("change", refresh);
 
 $("#build-spiffs").addEventListener("click", async () => {
   const button = $("#build-spiffs");
@@ -264,4 +273,99 @@ async function deviceOperation(write) {
 }
 inspect.addEventListener("click", () => deviceOperation(false));
 flash.addEventListener("click", () => deviceOperation(true));
+
+async function setDeviceTime(selected) {
+  await new Promise((resolve) => setTimeout(resolve, 2000));
+  await selected.open({ baudRate: 115200 });
+  let reader;
+  try {
+    const writer = selected.writable.getWriter();
+    try { await writer.write(new TextEncoder().encode(`TIME ${Math.floor(Date.now() / 1000)}\n`)); }
+    finally { writer.releaseLock(); }
+    reader = selected.readable.getReader();
+    let response = "";
+    const timeout = setTimeout(() => reader.cancel(), 6000);
+    try {
+      while (!response.includes("TIME OK")) {
+        const { value, done } = await reader.read();
+        if (done) throw new Error("The device did not acknowledge the time.");
+        response = (response + new TextDecoder().decode(value)).slice(-1024);
+      }
+    } finally { clearTimeout(timeout); }
+  } finally {
+    if (reader) { await reader.cancel(); reader.releaseLock(); }
+    await selected.close();
+  }
+}
+
+$("#device-install").addEventListener("click", async () => {
+  busy = true;
+  refresh();
+  const output = $("#device-status");
+  const installProgress = $("#device-progress");
+  let transport, loader, connected = false, written = false, selected;
+  let result = "";
+  try {
+    selected = await requestDevice();
+    output.textContent = "Building settings locally and checking the firmware...";
+    installProgress.value = 0;
+    const image = makeDeviceImage();
+    const base = `${import.meta.env.BASE_URL}firmware/`;
+    const [binaryResponse, hashResponse] = await Promise.all([fetch(`${base}holoclock.bin`), fetch(`${base}holoclock.sha256`)]);
+    if (!binaryResponse.ok || !hashResponse.ok) throw new Error("Prebuilt firmware is unavailable. Use the published website after its firmware build completes.");
+    const bytes = new Uint8Array(await binaryResponse.arrayBuffer());
+    validateFirmware(bytes, 0x300000);
+    const expectedHash = (await hashResponse.text()).trim();
+    const digest = new Uint8Array(await crypto.subtle.digest("SHA-256", bytes));
+    const actualHash = [...digest].map((byte) => byte.toString(16).padStart(2, "0")).join("");
+    if (!/^[0-9a-f]{64}$/.test(expectedHash) || expectedHash !== actualHash) throw new Error("Firmware integrity check failed; nothing was written.");
+    output.textContent = "Connecting and checking the device...";
+    transport = new Transport(selected, true);
+    loader = new ESPLoader({ transport, baudrate: 115200,
+      terminal: { clean() {}, write: append, writeLine: (text) => append(`${text}\n`) } });
+    const chip = await loader.main();
+    connected = true;
+    if (loader.chip.CHIP_NAME !== "ESP32") throw new Error(`Detected ${chip}; an original ESP32 is required.`);
+    if (await loader.detectFlashSize() !== "4MB") throw new Error("This firmware requires a 4 MB ESP32 flash chip.");
+    if (!loader.IS_STUB) throw new Error("The device does not support a safe partition read.");
+    const partitions = await loader.readFlash(PARTITION_ADDRESS, PARTITION_SIZE);
+    const md5 = await transport.read(5000);
+    if (!(md5 instanceof Uint8Array) || md5.length !== 16 ||
+        [...md5].map((byte) => byte.toString(16).padStart(2, "0")).join("") !== SparkMD5.ArrayBuffer.hash(partitions)) {
+      throw new Error("Partition table read verification failed.");
+    }
+    if (detectPartitionTable(partitions) !== "clock") throw new Error("This device does not have the required HoloClock partition layout. Nothing was written.");
+    output.textContent = "Installing firmware and settings. Do not disconnect the device.";
+    await loader.writeFlash({
+      fileArray: [{ data: bytes, address: APP_ADDRESS }, { data: image, address: CLOCK_SPIFFS_ADDRESS }],
+      flashMode: "keep", flashFreq: "keep", flashSize: "detect", eraseAll: false, compress: true,
+      calculateMD5Hash: (data) => SparkMD5.ArrayBuffer.hash(data),
+      reportProgress: (index, count, total) => {
+        const weight = index === 0 ? bytes.length : image.length;
+        installProgress.value = ((index === 0 ? 0 : bytes.length) + (total ? count / total * weight : 0)) / (bytes.length + image.length) * 100;
+      }
+    });
+    written = true;
+    $("#device-confirm").checked = false;
+    result = "Firmware and settings written and verified.";
+  } catch (error) {
+    result = `Install failed: ${errorText(error)}${connected ? " If writing started, recovery may be necessary." : ""}`;
+  } finally {
+    if (connected) {
+      try { await loader.after("hard_reset"); }
+      catch (error) { result += ` Reset failed: ${errorText(error)}.`; written = false; }
+    }
+    if (transport) {
+      try { await transport.disconnect(); }
+      catch (error) { result += ` Port close failed: ${errorText(error)}.`; written = false; }
+    }
+    if (written) {
+      try { await setDeviceTime(selected); result += " Clock synchronized from this computer."; }
+      catch (error) { result += ` Clock synchronization failed: ${errorText(error)}. Wi-Fi can synchronize it later.`; }
+    }
+    output.textContent = result;
+    busy = false;
+    refresh();
+  }
+});
 refresh();
