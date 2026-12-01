@@ -5,6 +5,7 @@ import { makeClockSpiffs } from "./spiffs.js";
 import { mediaToMjpeg } from "./media.js";
 import { makeDeviceImage } from "./device-builder.js";
 import { fetchPrebuiltFirmware } from "./prebuilt.js";
+import { syncDeviceTime } from "./sync-time.js";
 import "./style.css";
 import "./studio.css";
 import "./studio.js";
@@ -277,26 +278,7 @@ flash.addEventListener("click", () => deviceOperation(true));
 
 async function setDeviceTime(selected) {
   await new Promise((resolve) => setTimeout(resolve, 2000));
-  await selected.open({ baudRate: 115200 });
-  let reader;
-  try {
-    const writer = selected.writable.getWriter();
-    try { await writer.write(new TextEncoder().encode(`TIME ${Math.floor(Date.now() / 1000)}\n`)); }
-    finally { writer.releaseLock(); }
-    reader = selected.readable.getReader();
-    let response = "";
-    const timeout = setTimeout(() => reader.cancel(), 6000);
-    try {
-      while (!response.includes("TIME OK")) {
-        const { value, done } = await reader.read();
-        if (done) throw new Error("The device did not acknowledge the time.");
-        response = (response + new TextDecoder().decode(value)).slice(-1024);
-      }
-    } finally { clearTimeout(timeout); }
-  } finally {
-    if (reader) { await reader.cancel(); reader.releaseLock(); }
-    await selected.close();
-  }
+  await syncDeviceTime(selected);
 }
 
 $("#device-install").addEventListener("click", async () => {
@@ -360,7 +342,7 @@ $("#device-install").addEventListener("click", async () => {
     }
     if (written) {
       try { await setDeviceTime(selected); result += " Clock synchronized from this computer."; }
-      catch (error) { result += ` Clock synchronization failed: ${errorText(error)}. Wi-Fi can synchronize it later.`; }
+      catch (error) { result += ` Clock synchronization failed: ${errorText(error)}`; }
     }
     output.textContent = result;
     busy = false;
